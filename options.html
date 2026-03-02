@@ -18,31 +18,25 @@
 
     .layout { display: flex; min-height: 100vh; }
 
-    /* Sidebar nav */
-    .sidebar { width: 190px; background: var(--bg2); border-right: 1px solid var(--border); padding: 20px 0; flex-shrink: 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    .sidebar { width: 200px; background: var(--bg2); border-right: 1px solid var(--border); padding: 20px 0; flex-shrink: 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
     .sidebar h2 { font-size: 14px; font-weight: 700; color: var(--accent); padding: 0 18px 16px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
     .side-link { display: block; padding: 8px 18px; color: var(--text2); text-decoration: none; font-size: 12px; border-left: 3px solid transparent; transition: all 0.15s; }
     .side-link:hover { color: var(--text); background: var(--bg3); }
     .side-link.active { color: var(--accent); border-left-color: var(--accent); background: rgba(167,139,250,0.07); }
 
-    /* Content */
-    .content { flex: 1; max-width: 760px; padding: 36px 32px; }
-
+    .content { flex: 1; max-width: 820px; padding: 36px 32px; }
     .page-title { font-size: 20px; font-weight: 800; color: var(--accent); margin-bottom: 28px; }
 
-    /* Sections */
     .section { background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; margin-bottom: 20px; }
     .section-title { font-size: 11px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.7px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
     .section-title span { font-size: 14px; }
 
-    /* Form rows */
     .form-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #111118; gap: 16px; }
     .form-row:last-child { border-bottom: none; padding-bottom: 0; }
     .form-row-label { flex: 1; }
     .form-row-label strong { display: block; font-size: 13px; color: var(--text); font-weight: 500; }
     .form-row-label span { font-size: 11px; color: var(--text3); margin-top: 2px; display: block; }
 
-    /* Toggle */
     .toggle { position: relative; width: 38px; height: 21px; flex-shrink: 0; }
     .toggle input { opacity: 0; width: 0; height: 0; }
     .toggle-slider { position: absolute; inset: 0; background: #2a2a3e; border-radius: 21px; cursor: pointer; transition: background 0.2s; }
@@ -50,16 +44,15 @@
     .toggle input:checked + .toggle-slider { background: rgba(124,92,191,0.4); }
     .toggle input:checked + .toggle-slider::before { transform: translateX(17px); background: var(--accent); }
 
-    /* Inputs */
-    input[type="text"], input[type="number"], select {
+    input[type="text"], input[type="number"], input[type="time"], select {
       background: var(--bg2); border: 1px solid var(--border); color: var(--text);
       border-radius: 6px; padding: 6px 10px; font-size: 12px; outline: none;
       transition: border-color 0.15s;
     }
-    input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--accent2); }
+    input[type="text"]:focus, input[type="number"]:focus, input[type="time"]:focus, select:focus { border-color: var(--accent2); }
     input[type="number"] { width: 80px; }
+    input[type="time"] { width: 100px; color-scheme: dark; }
 
-    /* Tables */
     .settings-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 12px; }
     .settings-table th { text-align: left; padding: 7px 8px; color: var(--text3); font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; border-bottom: 1px solid var(--border); }
     .settings-table td { padding: 8px 6px; border-bottom: 1px solid #111118; vertical-align: middle; }
@@ -68,7 +61,6 @@
     .settings-table input[type="number"] { width: 72px; }
     .settings-table select { width: 120px; }
 
-    /* Buttons */
     .btn-add { background: var(--bg2); border: 1px dashed var(--border); color: var(--text3); border-radius: 7px; padding: 7px 14px; cursor: pointer; font-size: 12px; width: 100%; text-align: left; transition: all 0.15s; }
     .btn-add:hover { background: #1a1a26; color: var(--accent); border-color: var(--accent2); }
     .btn-remove { background: none; border: none; color: var(--red); cursor: pointer; font-size: 13px; padding: 3px 6px; border-radius: 4px; transition: background 0.15s; }
@@ -79,18 +71,10 @@
     .btn-save:hover { background: var(--accent); }
     .save-status { font-size: 12px; color: var(--green); display: none; }
 
-    /* Productivity color dots */
-    .prod-select { padding: 5px 8px; }
-    option.productive { color: var(--green); }
-    option.neutral { color: var(--accent); }
-    option.distracting { color: var(--red); }
-
-    /* Scheduled blocks days checkboxes */
     .days-check { display: flex; gap: 4px; }
     .day-btn { width: 26px; height: 26px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg2); color: var(--text3); font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; user-select: none; }
     .day-btn.active { background: var(--accent2); border-color: var(--accent2); color: #fff; }
 
-    /* Ignored sites tags */
     .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .tag { background: var(--bg2); border: 1px solid var(--border); color: var(--text2); border-radius: 6px; padding: 4px 10px; font-size: 11px; display: flex; align-items: center; gap: 6px; }
     .tag button { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 12px; padding: 0; line-height: 1; }
@@ -103,6 +87,16 @@
     .btn-danger:hover { background: rgba(248,113,113,0.16); }
 
     .kbd { background: var(--bg2); border: 1px solid var(--border); color: var(--text2); border-radius: 4px; padding: 2px 7px; font-size: 11px; font-family: monospace; }
+
+    .notes-table textarea {
+      background: var(--bg2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: 5px 8px; font-size: 11px; resize: vertical;
+      width: 220px; min-height: 36px; outline: none; font-family: inherit;
+    }
+    .notes-table textarea:focus { border-color: var(--accent2); }
+
+    .inline-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .hint { font-size: 11px; color: var(--text3); margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -112,9 +106,13 @@
     <a class="side-link active" href="#notifications">Notifications</a>
     <a class="side-link" href="#productivity">Productivity</a>
     <a class="side-link" href="#limits">Daily Limits</a>
+    <a class="side-link" href="#weekly-limits">Weekly Limits</a>
     <a class="side-link" href="#blocking">Site Blocking</a>
     <a class="side-link" href="#schedule">Scheduled Blocks</a>
-    <a class="side-link" href="#goal">Goal & Streak</a>
+    <a class="side-link" href="#goal">Goal &amp; Streak</a>
+    <a class="side-link" href="#idle">Idle Detection</a>
+    <a class="side-link" href="#quiet">Quiet Hours</a>
+    <a class="side-link" href="#notes">Domain Notes</a>
     <a class="side-link" href="#ignored">Ignored Sites</a>
     <a class="side-link" href="#sync">Cloud Sync</a>
     <a class="side-link" href="#shortcuts">Shortcuts</a>
@@ -134,13 +132,23 @@
         </div>
         <label class="toggle"><input type="checkbox" id="toggle-limit-alerts" /><span class="toggle-slider"></span></label>
       </div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Warning Threshold</strong>
+          <span>Warn when this % of a limit is used (0 = disabled)</span>
+        </div>
+        <div class="inline-row">
+          <input type="number" id="warn-threshold" min="0" max="99" value="80" style="width:70px" />
+          <span style="color:var(--text3);font-size:12px">%</span>
+        </div>
+      </div>
     </div>
 
-    <!-- Productivity Classification -->
+    <!-- Productivity -->
     <div class="section" id="productivity">
       <div class="section-title"><span>&#9889;</span> Productivity Labels</div>
       <p style="font-size:12px;color:var(--text3);margin-bottom:14px">
-        Label domains as Productive, Neutral, or Distracting. This drives the productivity score shown in the popup and dashboard.
+        Label domains as Productive, Neutral, or Distracting. Drives the productivity score.
       </p>
       <table class="settings-table">
         <thead><tr><th>Domain</th><th>Label</th><th></th></tr></thead>
@@ -156,7 +164,20 @@
         <thead><tr><th>Domain</th><th>Limit (minutes)</th><th></th></tr></thead>
         <tbody id="limits-tbody"></tbody>
       </table>
-      <button class="btn-add" id="btn-add-limit">+ Add limit</button>
+      <button class="btn-add" id="btn-add-limit">+ Add daily limit</button>
+    </div>
+
+    <!-- Weekly Limits -->
+    <div class="section" id="weekly-limits">
+      <div class="section-title"><span>&#128197;</span> Weekly Time Limits</div>
+      <p style="font-size:12px;color:var(--text3);margin-bottom:14px">
+        Cap total time per domain across a whole week (Mon–Sun).
+      </p>
+      <table class="settings-table">
+        <thead><tr><th>Domain</th><th>Weekly Limit (hours)</th><th></th></tr></thead>
+        <tbody id="weekly-limits-tbody"></tbody>
+      </table>
+      <button class="btn-add" id="btn-add-weekly-limit">+ Add weekly limit</button>
     </div>
 
     <!-- Site Blocking -->
@@ -174,7 +195,7 @@
 
     <!-- Scheduled Blocks -->
     <div class="section" id="schedule">
-      <div class="section-title"><span>&#128197;</span> Scheduled Blocks</div>
+      <div class="section-title"><span>&#128336;</span> Scheduled Blocks</div>
       <p style="font-size:12px;color:var(--text3);margin-bottom:14px">
         Block specific sites during time windows (e.g. no social media 9am–5pm on weekdays).
       </p>
@@ -187,17 +208,94 @@
 
     <!-- Goal & Streak -->
     <div class="section" id="goal">
-      <div class="section-title"><span>&#127941;</span> Daily Goal & Streak</div>
+      <div class="section-title"><span>&#127941;</span> Daily Goal &amp; Streak</div>
       <div class="form-row">
         <div class="form-row-label">
-          <strong>Daily Browser Time Goal</strong>
-          <span>Get notified when you exceed this amount. Set 0 to disable.</span>
+          <strong>Daily Goal</strong>
+          <span>Get notified when you reach this target. Set 0 to disable.</span>
         </div>
-        <div style="display:flex;align-items:center;gap:6px">
+        <div class="inline-row">
           <input type="number" id="goal-minutes" min="0" max="1440" value="0" style="width:80px" />
           <span style="color:var(--text3);font-size:12px">min</span>
         </div>
       </div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Goal Type</strong>
+          <span>Which time to measure against the goal</span>
+        </div>
+        <select id="goal-type">
+          <option value="total">Total browser time</option>
+          <option value="productive">Productive time only</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Streak Grace Period</strong>
+          <span>Number of missed days allowed before your streak resets</span>
+        </div>
+        <div class="inline-row">
+          <input type="number" id="streak-grace" min="0" max="7" value="1" style="width:60px" />
+          <span style="color:var(--text3);font-size:12px">day(s)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Idle Detection -->
+    <div class="section" id="idle">
+      <div class="section-title"><span>&#128564;</span> Idle Detection</div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Pause tracking when idle</strong>
+          <span>Stop counting time when there is no mouse/keyboard activity</span>
+        </div>
+        <label class="toggle"><input type="checkbox" id="toggle-idle" /><span class="toggle-slider"></span></label>
+      </div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Idle threshold</strong>
+          <span>Minutes of inactivity before considered idle</span>
+        </div>
+        <div class="inline-row">
+          <input type="number" id="idle-threshold" min="1" max="60" value="5" style="width:70px" />
+          <span style="color:var(--text3);font-size:12px">min</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quiet Hours -->
+    <div class="section" id="quiet">
+      <div class="section-title"><span>&#127774;</span> Quiet Hours</div>
+      <p style="font-size:12px;color:var(--text3);margin-bottom:14px">
+        Suppress all notifications during these hours. Leave blank to disable.
+      </p>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Start time</strong>
+          <span>Quiet hours begin</span>
+        </div>
+        <input type="time" id="quiet-start" />
+      </div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>End time</strong>
+          <span>Quiet hours end (can be next day, e.g. 22:00–08:00)</span>
+        </div>
+        <input type="time" id="quiet-end" />
+      </div>
+    </div>
+
+    <!-- Domain Notes -->
+    <div class="section" id="notes">
+      <div class="section-title"><span>&#128221;</span> Domain Notes</div>
+      <p style="font-size:12px;color:var(--text3);margin-bottom:14px">
+        Attach a personal note to any domain (e.g. "work project", "avoid after 6pm").
+      </p>
+      <table class="settings-table notes-table">
+        <thead><tr><th>Domain</th><th>Note</th><th></th></tr></thead>
+        <tbody id="notes-tbody"></tbody>
+      </table>
+      <button class="btn-add" id="btn-add-note">+ Add note</button>
     </div>
 
     <!-- Ignored Sites -->
@@ -219,7 +317,7 @@
       <div class="form-row">
         <div class="form-row-label">
           <strong>Sync domain totals across devices</strong>
-          <span>Uses chrome.storage.sync (limited to ~100KB — recent days only, no page URLs)</span>
+          <span>Uses chrome.storage.sync (~100KB limit — domain totals only, no URLs)</span>
         </div>
         <label class="toggle"><input type="checkbox" id="toggle-sync" /><span class="toggle-slider"></span></label>
       </div>
@@ -229,21 +327,15 @@
     <div class="section" id="shortcuts">
       <div class="section-title"><span>&#9875;</span> Keyboard Shortcuts</div>
       <div class="form-row">
-        <div class="form-row-label">
-          <strong>Open Popup</strong>
-          <span>Toggle the extension popup</span>
-        </div>
+        <div class="form-row-label"><strong>Open Popup</strong></div>
         <span class="kbd">Alt + T</span>
       </div>
       <div class="form-row">
-        <div class="form-row-label">
-          <strong>Open Dashboard</strong>
-          <span>Open the full analytics dashboard in a new tab</span>
-        </div>
+        <div class="form-row-label"><strong>Open Dashboard</strong></div>
         <span class="kbd">Alt + Shift + T</span>
       </div>
       <p style="font-size:11px;color:var(--text3);margin-top:12px">
-        To customize shortcuts, visit <a href="chrome://extensions/shortcuts" style="color:var(--accent)">chrome://extensions/shortcuts</a>
+        Customize at <a href="chrome://extensions/shortcuts" style="color:var(--accent)">chrome://extensions/shortcuts</a>
       </p>
     </div>
 

@@ -1,6 +1,7 @@
-// background.js — Service Worker v2
-// Features: tracking, badge, blocking, scheduled blocking, focus sessions,
-//           streaks/goals, auto-archive, productivity scoring, cloud sync
+// background.js — Service Worker v3
+// New features: idle detection, visit counts, tab titles, warning alerts,
+//   weekly limits, quiet hours, focus session history, badge pause toggle,
+//   streak grace period, goal type, domain notes, OVERRIDE_BLOCK alarm
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -30,6 +31,11 @@ function formatBadge(seconds) {
   return `${m}m`;
 }
 
+function formatSec(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
 // ─── Storage helpers ──────────────────────────────────────────────────────────
 
 async function getDay(date) {
@@ -49,14 +55,24 @@ async function getSettings() {
 function defaultSettings() {
   return {
     limits: {},
+    weeklyLimits: {},          // domain -> seconds per week
     limitAlerts: true,
-    blockOnLimit: {},        // domain -> 'notify' | 'block'
-    scheduledBlocks: [],     // [{domain, days:[0-6], startHH, startMM, endHH, endMM}]
-    productivity: {},        // domain -> 'productive' | 'neutral' | 'distracting'
-    dailyGoalSeconds: 0,     // 0 = no goal
+    warnThreshold: 80,         // percent of limit to warn at (0 = disabled)
+    blockOnLimit: {},
+    scheduledBlocks: [],
+    productivity: {},
+    dailyGoalSeconds: 0,
+    goalType: 'total',         // 'total' | 'productive'
     ignoredSites: [],
     cloudSync: false,
-    focusSession: null       // {endTime, ignoreSites:[]}
+    focusSession: null,
+    idleDetection: true,
+    idleThresholdMinutes: 5,
+    quietHoursStart: null,     // "22:00"
+    quietHoursEnd: null,       // "08:00"
+    domainNotes: {},           // domain -> string
+    streakGraceDays: 1,        // missed days before streak resets
+    trackingPaused: false,
   };
 }
 
@@ -68,34 +84,43 @@ async function saveMeta(meta) {
   return new Promise(r => chrome.storage.local.set({ meta }, r));
 }
 
+// Focus session history stored under key 'focusHistory'
+async function getFocusHistory() {
+  return new Promise(r => chrome.storage.local.get(['focusHistory'], res => r(res.focusHistory || [])));
+}
+async function saveFocusHistory(h) {
+  return new Promise(r => chrome.storage.local.set({ focusHistory: h }, r));
+}
+
 // ─── State ────────────────────────────────────────────────────────────────────
 
-let activeTabId = null;
+let activeTabId    = null;
 let activeWindowId = null;
-let sessionStart = null;
-let currentUrl = null;
-let currentDomain = null;
+let sessionStart   = null;
+let currentUrl     = null;
+let currentDomain  = null;
+let currentTitle   = null;
 let browserFocused = true;
-
-// Per-hour timeline bucket: { "2026-03-02": { "10": { "youtube.com": 300 } } }
-// Stored in the day object under key "timeline"
+let isIdle         = false;   // set by chrome.idle listener
 
 // ─── Core: commit elapsed time ────────────────────────────────────────────────
 
 async function commitElapsed() {
-  if (!sessionStart || !browserFocused) return;
+  const settings = await getSettings();
+
+  if (settings.trackingPaused) return;
+  if (!sessionStart || !browserFocused || isIdle) return;
+
   const now = Date.now();
   const elapsed = Math.round((now - sessionStart) / 1000);
   if (elapsed <= 0) return;
   sessionStart = now; // always advance the clock
 
-  const settings = await getSettings();
-
   // Ignore list check — advance clock but don't record
   if (currentDomain && settings.ignoredSites.includes(currentDomain)) return;
 
   const date = getToday();
-  const day = await getDay(date);
+  const day  = await getDay(date);
 
   day['_browser_total'] = (day['_browser_total'] || 0) + elapsed;
 
@@ -112,6 +137,11 @@ async function commitElapsed() {
   if (currentUrl) {
     const urlKey = 'url|' + currentUrl;
     day[urlKey] = (day[urlKey] || 0) + elapsed;
+
+    // Store tab title alongside URL
+    if (currentTitle) {
+      day['title|' + currentUrl] = currentTitle;
+    }
   }
 
   await saveDay(date, day);
@@ -121,51 +151,89 @@ async function commitElapsed() {
 
   // Limit checks
   if (currentDomain) {
-    await checkLimit(currentDomain, day[currentDomain] || 0, settings);
+    await checkLimit(currentDomain, day[currentDomain] || 0, settings, day);
+    await checkWeeklyLimit(currentDomain, settings);
   }
 
   // Streak/goal check
   await checkGoal(day, settings);
 
-  // Cloud sync (lightweight: sync today's summary)
+  // Cloud sync
   if (settings.cloudSync) await syncToCloud(date, day);
 }
 
 // ─── Badge ────────────────────────────────────────────────────────────────────
 
 async function updateBadge(day, settings) {
+  if (settings.trackingPaused) {
+    chrome.action.setBadgeText({ text: '⏸' });
+    chrome.action.setBadgeBackgroundColor({ color: '#555577' });
+    return;
+  }
   if (!currentDomain) {
     chrome.action.setBadgeText({ text: '' });
     return;
   }
   const secs = day[currentDomain] || 0;
-  const text = formatBadge(secs);
+  const text  = formatBadge(secs);
   chrome.action.setBadgeText({ text });
 
-  // Color by productivity
-  const prod = (settings.productivity || {})[currentDomain] || 'neutral';
+  const prod   = (settings.productivity || {})[currentDomain] || 'neutral';
   const colors = { productive: '#4ade80', neutral: '#a78bfa', distracting: '#f87171' };
   chrome.action.setBadgeBackgroundColor({ color: colors[prod] || '#a78bfa' });
 }
 
+// ─── Quiet hours check ────────────────────────────────────────────────────────
+
+function isInQuietHours(settings) {
+  if (!settings.quietHoursStart || !settings.quietHoursEnd) return false;
+  const now = new Date();
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const [sh, sm] = settings.quietHoursStart.split(':').map(Number);
+  const [eh, em] = settings.quietHoursEnd.split(':').map(Number);
+  const start = sh * 60 + sm;
+  const end   = eh * 60 + em;
+  // handles overnight ranges (e.g. 22:00–08:00)
+  return start <= end
+    ? (nowMins >= start && nowMins < end)
+    : (nowMins >= start || nowMins < end);
+}
+
+function maybeNotify(id, opts, settings) {
+  if (isInQuietHours(settings)) return;
+  if (!settings.limitAlerts) return;
+  chrome.notifications.create(id, { type: 'basic', iconUrl: 'icons/icon48.png', ...opts });
+}
+
 // ─── Limit / blocking ─────────────────────────────────────────────────────────
 
-const notifiedToday = {};
+const notifiedToday  = {}; // key: date|domain  value: 'warn' | 'limit'
 
-async function checkLimit(domain, totalSeconds, settings) {
+async function checkLimit(domain, totalSeconds, settings, day) {
   const limit = (settings.limits || {})[domain];
   if (!limit) return;
 
   const today = getToday();
-  const key = `${today}|${domain}`;
-  if (notifiedToday[key]) return; // already handled this session
+  const key   = `${today}|${domain}`;
+  const state = notifiedToday[key]; // undefined | 'warn' | 'limit'
 
-  if (totalSeconds >= limit) {
-    notifiedToday[key] = true;
+  // 80% warning
+  const warnPct = settings.warnThreshold || 80;
+  if (warnPct > 0 && state === undefined && totalSeconds >= limit * (warnPct / 100)) {
+    notifiedToday[key] = 'warn';
+    const remaining = limit - totalSeconds;
+    maybeNotify(`warn-${key}`, {
+      title: `Approaching limit — ${domain}`,
+      message: `${warnPct}% of your daily limit used. ${formatSec(remaining)} remaining.`
+    }, settings);
+  }
+
+  // 100% limit reached
+  if (state !== 'limit' && totalSeconds >= limit) {
+    notifiedToday[key] = 'limit';
     const mode = (settings.blockOnLimit || {})[domain] || 'notify';
 
     if (mode === 'block') {
-      // Tell content script to redirect
       const tabs = await chrome.tabs.query({});
       for (const tab of tabs) {
         if (getDomain(tab.url || '') === domain) {
@@ -176,44 +244,70 @@ async function checkLimit(domain, totalSeconds, settings) {
       }
     }
 
-    if (settings.limitAlerts) {
-      chrome.notifications.create(`limit-${key}`, {
-        type: 'basic',
-        iconUrl: 'icons/icon48.png',
-        title: 'Time Limit Reached',
-        message: `You've hit your daily limit for ${domain} (${formatSec(limit)}).`
-      });
-    }
+    maybeNotify(`limit-${key}`, {
+      title: 'Time Limit Reached',
+      message: `You've hit your daily limit for ${domain} (${formatSec(limit)}).`
+    }, settings);
   }
 }
 
-function formatSec(s) {
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+// ─── Weekly limits ────────────────────────────────────────────────────────────
+
+const notifiedWeekly = {}; // key: weekStart|domain  value: true
+
+async function checkWeeklyLimit(domain, settings) {
+  const limit = (settings.weeklyLimits || {})[domain];
+  if (!limit) return;
+
+  // Compute this week's total for domain
+  const today    = new Date(getToday() + 'T12:00:00');
+  const dow      = today.getDay();
+  const mondayOffset = dow === 0 ? -6 : 1 - dow;
+  const monday   = new Date(today);
+  monday.setDate(today.getDate() + mondayOffset);
+  const weekStart = monday.toISOString().slice(0, 10);
+
+  const key = `${weekStart}|${domain}`;
+  if (notifiedWeekly[key]) return;
+
+  let weekTotal = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    const dateStr = d.toISOString().slice(0, 10);
+    const dayData = await getDay(dateStr);
+    weekTotal += dayData[domain] || 0;
+  }
+
+  if (weekTotal >= limit) {
+    notifiedWeekly[key] = true;
+    const s = await getSettings();
+    maybeNotify(`weekly-${key}`, {
+      title: 'Weekly Limit Reached',
+      message: `You've used ${formatSec(weekTotal)} on ${domain} this week (limit: ${formatSec(limit)}).`
+    }, s);
+  }
 }
 
 // ─── Scheduled blocking ───────────────────────────────────────────────────────
 
 async function checkScheduledBlocks() {
   const settings = await getSettings();
-  const blocks = settings.scheduledBlocks || [];
+  const blocks   = settings.scheduledBlocks || [];
   if (blocks.length === 0) return;
 
-  const now = new Date();
-  const dayOfWeek = now.getDay(); // 0=Sun
-  const hh = now.getHours();
-  const mm = now.getMinutes();
-  const nowMins = hh * 60 + mm;
+  const now      = new Date();
+  const dayOfWeek = now.getDay();
+  const nowMins  = now.getHours() * 60 + now.getMinutes();
 
   for (const rule of blocks) {
     if (!rule.days.includes(dayOfWeek)) continue;
-    const start = rule.startHH * 60 + rule.startMM;
-    const end = rule.endHH * 60 + rule.endMM;
-    const active = start <= end ? (nowMins >= start && nowMins < end)
-                                : (nowMins >= start || nowMins < end);
+    const start  = rule.startHH * 60 + rule.startMM;
+    const end    = rule.endHH   * 60 + rule.endMM;
+    const active = start <= end
+      ? (nowMins >= start && nowMins < end)
+      : (nowMins >= start || nowMins < end);
     if (!active) continue;
 
-    // Block any open tabs matching this domain
     const tabs = await chrome.tabs.query({});
     for (const tab of tabs) {
       if (getDomain(tab.url || '') === rule.domain) {
@@ -231,17 +325,27 @@ async function checkScheduledBlocks() {
 
 async function checkFocusSession() {
   const settings = await getSettings();
-  const focus = settings.focusSession;
+  const focus    = settings.focusSession;
   if (!focus || !focus.endTime) return;
 
   const now = Date.now();
   if (now >= focus.endTime) {
-    // Session ended
+    // Log to history
+    const hist = await getFocusHistory();
+    hist.unshift({
+      startTime:    focus.startTime || (focus.endTime - focus.durationMinutes * 60000),
+      endTime:      focus.endTime,
+      durationMins: focus.durationMinutes || Math.round((focus.endTime - (focus.startTime || 0)) / 60000),
+      completed:    true,
+    });
+    if (hist.length > 100) hist.length = 100; // keep last 100
+    await saveFocusHistory(hist);
+
     settings.focusSession = null;
     await chrome.storage.local.set({ settings });
+
     chrome.notifications.create('focus-done', {
-      type: 'basic',
-      iconUrl: 'icons/icon48.png',
+      type: 'basic', iconUrl: 'icons/icon48.png',
       title: 'Focus Session Complete!',
       message: 'Great work. Your focus session has ended.'
     });
@@ -259,39 +363,56 @@ async function checkFocusSession() {
 
 async function checkGoal(day, settings) {
   if (!settings.dailyGoalSeconds) return;
-  const total = day['_browser_total'] || 0;
+
+  const goalType = settings.goalType || 'total';
+  let relevant = 0;
+
+  if (goalType === 'total') {
+    relevant = day['_browser_total'] || 0;
+  } else {
+    // 'productive' — sum seconds on domains labelled productive
+    const prod = settings.productivity || {};
+    for (const [k, v] of Object.entries(day)) {
+      if (!k.startsWith('url|') && !k.startsWith('_') && !k.startsWith('title|')) {
+        if ((prod[k] || 'neutral') === 'productive') relevant += v;
+      }
+    }
+  }
+
   const today = getToday();
-  const meta = await getMeta();
+  const meta  = await getMeta();
+  if (meta.lastGoalHitDate === today) return;
+  if (relevant < settings.dailyGoalSeconds) return;
 
-  const prevGoalDate = meta.lastGoalHitDate;
-  if (prevGoalDate === today) return; // already notified today
-
-  if (total < settings.dailyGoalSeconds) return; // not yet reached goal
-
-  // Notify once when goal is first reached/exceeded today
   meta.lastGoalHitDate = today;
 
-  // Update streak
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  if (meta.lastStreakDate === yesterday) {
+  // Streak with grace period
+  const graceDays = settings.streakGraceDays ?? 1;
+  let streakBroken = true;
+  for (let g = 1; g <= graceDays + 1; g++) {
+    const candidate = new Date(Date.now() - g * 86400000).toISOString().slice(0, 10);
+    if (meta.lastStreakDate === candidate) {
+      streakBroken = false;
+      break;
+    }
+  }
+
+  if (!streakBroken || meta.lastStreakDate === today) {
     meta.streak = (meta.streak || 0) + 1;
-  } else if (meta.lastStreakDate !== today) {
+  } else {
     meta.streak = 1;
   }
   meta.lastStreakDate = today;
   await saveMeta(meta);
 
-  if (settings.limitAlerts) {
-    chrome.notifications.create('goal-hit', {
-      type: 'basic',
-      iconUrl: 'icons/icon48.png',
-      title: 'Daily Goal Reached',
-        message: `You've hit your daily browser time goal of ${formatSec(settings.dailyGoalSeconds)} (${formatSec(total)} used today).`
-    });
-  }
+  const label = goalType === 'productive' ? 'productive browsing' : 'browser time';
+  maybeNotify('goal-hit', {
+    title: 'Daily Goal Reached',
+    message: `You've hit your daily goal of ${formatSec(settings.dailyGoalSeconds)} ${label}!`
+  }, settings);
 }
 
-// ─── Auto-archive: drop days older than 90 days ───────────────────────────────
+// ─── Auto-archive ─────────────────────────────────────────────────────────────
 
 async function autoArchive() {
   const cutoff = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
@@ -301,43 +422,58 @@ async function autoArchive() {
   });
 }
 
-// ─── Cloud sync (chrome.storage.sync — summary only) ─────────────────────────
+// ─── Cloud sync ───────────────────────────────────────────────────────────────
 
 async function syncToCloud(date, day) {
   try {
-    // Only sync domain totals (no url| entries) to stay under sync quota
     const summary = { _browser_total: day['_browser_total'] || 0 };
     for (const [k, v] of Object.entries(day)) {
-      if (!k.startsWith('url|') && k !== '_browser_total' && !k.startsWith('_')) {
+      if (!k.startsWith('url|') && !k.startsWith('title|') && k !== '_browser_total' && !k.startsWith('_')) {
         summary[k] = v;
       }
     }
     chrome.storage.sync.set({ [`sync_${date}`]: summary });
-  } catch (e) { /* quota exceeded — ignore */ }
+  } catch { /* quota exceeded */ }
 }
 
 // ─── Tab / window listeners ───────────────────────────────────────────────────
 
 async function switchTo(tabId, windowId) {
   await commitElapsed();
-  activeTabId = tabId;
+  activeTabId    = tabId;
   activeWindowId = windowId;
 
   if (tabId == null) {
-    currentUrl = null; currentDomain = null; sessionStart = null;
+    currentUrl = null; currentDomain = null; currentTitle = null; sessionStart = null;
     return;
   }
 
   try {
-    const tab = await chrome.tabs.get(tabId);
-    currentUrl = normalizeUrl(tab.url || '');
+    const tab  = await chrome.tabs.get(tabId);
+    currentUrl    = normalizeUrl(tab.url || '');
     currentDomain = getDomain(tab.url || '');
+    currentTitle  = tab.title || null;
   } catch {
-    currentUrl = null; currentDomain = null;
+    currentUrl = null; currentDomain = null; currentTitle = null;
   }
+
+  // Record visit count
+  if (currentDomain) await recordVisit(currentDomain, currentUrl);
 
   sessionStart = Date.now();
   await checkScheduledBlocks();
+}
+
+async function recordVisit(domain, url) {
+  const date = getToday();
+  const day  = await getDay(date);
+  const visitKey = 'visits|' + domain;
+  day[visitKey] = (day[visitKey] || 0) + 1;
+  if (url) {
+    const urlVisitKey = 'urlvisits|' + url;
+    day[urlVisitKey] = (day[urlVisitKey] || 0) + 1;
+  }
+  await saveDay(date, day);
 }
 
 chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
@@ -345,10 +481,15 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-  if (tabId !== activeTabId || changeInfo.status !== 'complete') return;
+  if (tabId !== activeTabId) return;
+  // Update title whenever it changes
+  if (changeInfo.title) currentTitle = changeInfo.title;
+  if (changeInfo.status !== 'complete') return;
   await commitElapsed();
-  currentUrl = normalizeUrl(tab.url || '');
+  currentUrl    = normalizeUrl(tab.url || '');
   currentDomain = getDomain(tab.url || '');
+  currentTitle  = tab.title || null;
+  if (currentDomain) await recordVisit(currentDomain, currentUrl);
   sessionStart = Date.now();
   await checkScheduledBlocks();
 });
@@ -356,7 +497,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   if (tabId !== activeTabId) return;
   await commitElapsed();
-  activeTabId = null; currentUrl = null; currentDomain = null; sessionStart = null;
+  activeTabId = null; currentUrl = null; currentDomain = null; currentTitle = null; sessionStart = null;
   chrome.action.setBadgeText({ text: '' });
 });
 
@@ -364,7 +505,7 @@ chrome.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) {
     await commitElapsed();
     browserFocused = false;
-    sessionStart = null;
+    sessionStart   = null;
     chrome.action.setBadgeText({ text: '' });
   } else {
     browserFocused = true;
@@ -374,6 +515,41 @@ chrome.windows.onFocusChanged.addListener(async (windowId) => {
       if (tab) await switchTo(tab.id, windowId);
     } catch { /* ignore */ }
   }
+});
+
+// ─── Idle detection ───────────────────────────────────────────────────────────
+
+chrome.idle.onStateChanged.addListener(async (state) => {
+  const settings = await getSettings();
+  if (!settings.idleDetection) return;
+
+  if (state === 'active') {
+    if (isIdle) {
+      isIdle       = false;
+      sessionStart = Date.now(); // restart clock from now (don't count idle gap)
+    }
+  } else {
+    // 'idle' or 'locked'
+    if (!isIdle) {
+      await commitElapsed(); // flush what was active
+      isIdle       = true;
+      sessionStart = null;
+    }
+  }
+});
+
+async function applyIdleThreshold(settings) {
+  const mins = settings.idleDetection ? (settings.idleThresholdMinutes || 5) : 0;
+  if (mins > 0) {
+    chrome.idle.setDetectionInterval(mins * 60);
+  }
+}
+
+// ─── Badge click → toggle pause ───────────────────────────────────────────────
+
+chrome.action.onClicked && chrome.action.onClicked.addListener(async () => {
+  // This only fires when there is NO popup. Since we have a popup defined in manifest,
+  // we handle this via message from popup instead (see GET_PAUSE_STATE / TOGGLE_PAUSE).
 });
 
 // ─── Keyboard command ─────────────────────────────────────────────────────────
@@ -388,7 +564,7 @@ chrome.commands.onCommand.addListener(cmd => {
 
 async function ensureAlarms() {
   const existing = await chrome.alarms.getAll();
-  const names = new Set(existing.map(a => a.name));
+  const names    = new Set(existing.map(a => a.name));
   if (!names.has('flush'))          chrome.alarms.create('flush',          { periodInMinutes: 0.5 });
   if (!names.has('schedule-check')) chrome.alarms.create('schedule-check', { periodInMinutes: 1   });
   if (!names.has('archive'))        chrome.alarms.create('archive',        { periodInMinutes: 60  });
@@ -400,7 +576,7 @@ ensureAlarms();
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   // Re-enable block after override period expires
   if (alarm.name.startsWith('reblock|')) {
-    const domain = alarm.name.slice('reblock|'.length);
+    const domain   = alarm.name.slice('reblock|'.length);
     const settings = await getSettings();
     if (!settings.blockOnLimit) settings.blockOnLimit = {};
     settings.blockOnLimit[domain] = 'block';
@@ -408,7 +584,8 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     return;
   }
 
-  if (alarm.name === 'flush') {    await commitElapsed();
+  if (alarm.name === 'flush') {
+    await commitElapsed();
     // Reset daily notification state at midnight
     const today = getToday();
     for (const k of Object.keys(notifiedToday)) {
@@ -416,24 +593,27 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     }
   }
   if (alarm.name === 'schedule-check') await checkScheduledBlocks();
-  if (alarm.name === 'archive') await autoArchive();
-  if (alarm.name === 'focus-check') await checkFocusSession();
+  if (alarm.name === 'archive')        await autoArchive();
+  if (alarm.name === 'focus-check')    await checkFocusSession();
 });
 
-// ─── Message API (from popup/dashboard) ──────────────────────────────────────
+// ─── Message API ──────────────────────────────────────────────────────────────
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+
   if (msg.type === 'START_FOCUS') {
     const { durationMinutes, ignoreSites } = msg;
     getSettings().then(async settings => {
+      const now = Date.now();
       settings.focusSession = {
-        endTime: Date.now() + durationMinutes * 60000,
-        ignoreSites: ignoreSites || []
+        startTime:       now,
+        endTime:         now + durationMinutes * 60000,
+        durationMinutes: durationMinutes,
+        ignoreSites:     ignoreSites || []
       };
       await chrome.storage.local.set({ settings });
       chrome.notifications.create('focus-start', {
-        type: 'basic',
-        iconUrl: 'icons/icon48.png',
+        type: 'basic', iconUrl: 'icons/icon48.png',
         title: 'Focus Session Started',
         message: `Stay focused for ${durationMinutes} minutes. You've got this!`
       });
@@ -444,25 +624,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'STOP_FOCUS') {
     getSettings().then(async settings => {
+      // Log as incomplete if stopped early
+      if (settings.focusSession) {
+        const f    = settings.focusSession;
+        const hist = await getFocusHistory();
+        hist.unshift({
+          startTime:    f.startTime || Date.now(),
+          endTime:      Date.now(),
+          durationMins: f.durationMinutes || 0,
+          completed:    false,
+        });
+        if (hist.length > 100) hist.length = 100;
+        await saveFocusHistory(hist);
+      }
       settings.focusSession = null;
       await chrome.storage.local.set({ settings });
       chrome.action.setBadgeText({ text: '' });
-      sendResponse({ ok: true });
-    });
-    return true;
-  }
-
-  if (msg.type === 'OVERRIDE_BLOCK') {
-    const { domain, minutes } = msg;
-    getSettings().then(async settings => {
-      // Temporarily remove block for this domain
-      if (settings.blockOnLimit) delete settings.blockOnLimit[domain];
-      // Also clear the notified flag so the limit check can fire again after override
-      const today = getToday();
-      delete notifiedToday[`${today}|${domain}`];
-      await chrome.storage.local.set({ settings });
-      // Schedule re-enable via alarm (service-worker safe)
-      await chrome.alarms.create(`reblock|${domain}`, { delayInMinutes: minutes });
       sendResponse({ ok: true });
     });
     return true;
@@ -481,7 +658,48 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'GET_CURRENT') {
-    sendResponse({ domain: currentDomain, url: currentUrl });
+    sendResponse({ domain: currentDomain, url: currentUrl, title: currentTitle });
+  }
+
+  if (msg.type === 'OVERRIDE_BLOCK') {
+    const { domain, minutes } = msg;
+    getSettings().then(async settings => {
+      if (settings.blockOnLimit) delete settings.blockOnLimit[domain];
+      const today = getToday();
+      delete notifiedToday[`${today}|${domain}`];
+      await chrome.storage.local.set({ settings });
+      await chrome.alarms.create(`reblock|${domain}`, { delayInMinutes: minutes });
+      sendResponse({ ok: true });
+    });
+    return true;
+  }
+
+  if (msg.type === 'TOGGLE_PAUSE') {
+    getSettings().then(async settings => {
+      settings.trackingPaused = !settings.trackingPaused;
+      await chrome.storage.local.set({ settings });
+      if (settings.trackingPaused) {
+        await commitElapsed();
+        sessionStart = null;
+        chrome.action.setBadgeText({ text: '⏸' });
+        chrome.action.setBadgeBackgroundColor({ color: '#555577' });
+      } else {
+        sessionStart = Date.now();
+        chrome.action.setBadgeText({ text: '' });
+      }
+      sendResponse({ paused: settings.trackingPaused });
+    });
+    return true;
+  }
+
+  if (msg.type === 'GET_PAUSE_STATE') {
+    getSettings().then(settings => sendResponse({ paused: !!settings.trackingPaused }));
+    return true;
+  }
+
+  if (msg.type === 'GET_FOCUS_HISTORY') {
+    getFocusHistory().then(hist => sendResponse({ history: hist }));
+    return true;
   }
 });
 
@@ -490,16 +708,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 async function init() {
   try {
     await autoArchive();
+    const settings = await getSettings();
+    await applyIdleThreshold(settings);
+
     const windows = await chrome.windows.getAll({ populate: false });
     const focused = windows.find(w => w.focused);
     if (focused) {
       const [tab] = await chrome.tabs.query({ active: true, windowId: focused.id });
       if (tab) {
         activeWindowId = focused.id;
-        currentUrl = normalizeUrl(tab.url || '');
-        currentDomain = getDomain(tab.url || '');
-        activeTabId = tab.id;
-        sessionStart = Date.now();
+        currentUrl     = normalizeUrl(tab.url || '');
+        currentDomain  = getDomain(tab.url || '');
+        currentTitle   = tab.title || null;
+        activeTabId    = tab.id;
+        sessionStart   = Date.now();
         browserFocused = true;
       }
     }

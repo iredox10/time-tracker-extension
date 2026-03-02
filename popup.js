@@ -1,4 +1,4 @@
-// popup.js v2
+// popup.js v3
 
 function formatSeconds(s) {
   s = Math.floor(s || 0);
@@ -30,9 +30,105 @@ function escapeHtml(str) {
 
 async function getSettings() {
   return new Promise(r => chrome.storage.local.get(['settings'], res =>
-    r(res.settings || { limits: {}, limitAlerts: true, productivity: {}, dailyGoalSeconds: 0 })
+    r(res.settings || { limits: {}, limitAlerts: true, productivity: {}, dailyGoalSeconds: 0, ignoredSites: [] })
   ));
 }
+
+// ─── Theme ────────────────────────────────────────────────────────────────────
+
+function applyTheme(theme) {
+  if (theme === 'light') {
+    document.body.setAttribute('data-theme', 'light');
+  } else {
+    document.body.removeAttribute('data-theme');
+  }
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('popup-theme') || 'dark';
+  applyTheme(saved);
+}
+
+document.getElementById('btn-theme').addEventListener('click', () => {
+  const current = localStorage.getItem('popup-theme') || 'dark';
+  const next = current === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('popup-theme', next);
+  applyTheme(next);
+});
+
+// ─── Pause ────────────────────────────────────────────────────────────────────
+
+function updatePauseUI(paused) {
+  const banner = document.getElementById('paused-banner');
+  const btn = document.getElementById('btn-pause');
+  if (paused) {
+    banner.style.display = 'block';
+    btn.innerHTML = '&#9654;'; // play icon
+    btn.title = 'Resume tracking';
+  } else {
+    banner.style.display = 'none';
+    btn.innerHTML = '&#9646;&#9646;'; // pause icon
+    btn.title = 'Pause tracking';
+  }
+}
+
+document.getElementById('btn-pause').addEventListener('click', () => {
+  chrome.runtime.sendMessage({ type: 'TOGGLE_PAUSE' }, (res) => {
+    if (res) updatePauseUI(res.paused);
+  });
+});
+
+// ─── Quick actions ────────────────────────────────────────────────────────────
+
+let currentDomain = null;
+
+// Label dropdown toggle
+document.getElementById('qa-label').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const dd = document.getElementById('qa-label-dropdown');
+  dd.style.display = dd.style.display === 'none' ? 'block' : 'none';
+});
+
+// Close dropdown on outside click
+document.addEventListener('click', () => {
+  document.getElementById('qa-label-dropdown').style.display = 'none';
+});
+
+// Label option click
+document.querySelectorAll('.qa-option').forEach(btn => {
+  btn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!currentDomain) return;
+    const label = btn.dataset.label;
+    document.getElementById('qa-label-dropdown').style.display = 'none';
+
+    const settings = await getSettings();
+    if (!settings.productivity) settings.productivity = {};
+    settings.productivity[currentDomain] = label;
+    chrome.storage.local.set({ settings }, () => {
+      // Update prod dot immediately
+      const dot = document.getElementById('prod-dot');
+      dot.className = 'prod-dot ' + label;
+      dot.title = label.charAt(0).toUpperCase() + label.slice(1);
+    });
+  });
+});
+
+// Ignore this site
+document.getElementById('qa-ignore').addEventListener('click', async () => {
+  if (!currentDomain) return;
+  const settings = await getSettings();
+  if (!settings.ignoredSites) settings.ignoredSites = [];
+  if (!settings.ignoredSites.includes(currentDomain)) {
+    settings.ignoredSites.push(currentDomain);
+    chrome.storage.local.set({ settings });
+  }
+  // Visual feedback
+  const btn = document.getElementById('qa-ignore');
+  btn.innerHTML = '&#10003;';
+  btn.disabled = true;
+  btn.title = 'Site ignored';
+});
 
 // ─── Productivity score ───────────────────────────────────────────────────────
 
@@ -88,7 +184,9 @@ async function loadPopup() {
 
   // Parse domain entries
   const domains = Object.entries(day)
-    .filter(([k]) => !k.startsWith('url|') && !k.startsWith('_'))
+    .filter(([k]) => !k.startsWith('url|') && !k.startsWith('title|') &&
+                     !k.startsWith('visits|') && !k.startsWith('urlvisits|') &&
+                     !k.startsWith('_'))
     .map(([domain, seconds]) => ({ domain, seconds }))
     .sort((a, b) => b.seconds - a.seconds);
 
@@ -121,7 +219,7 @@ async function loadPopup() {
 
   // Current tab
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const currentDomain = tab ? getDomain(tab.url || '') : null;
+  currentDomain = tab ? getDomain(tab.url || '') : null;
 
   if (currentDomain) {
     document.getElementById('current-favicon').src = faviconUrl(currentDomain);
@@ -133,10 +231,27 @@ async function loadPopup() {
     const dot = document.getElementById('prod-dot');
     dot.className = 'prod-dot ' + prodLabel;
     dot.title = prodLabel.charAt(0).toUpperCase() + prodLabel.slice(1);
+
+    // Show quick-action buttons
+    document.getElementById('quick-actions').style.display = 'flex';
+
+    // Reset ignore button if site already ignored
+    const ignoredSites = settings.ignoredSites || [];
+    const ignoreBtn = document.getElementById('qa-ignore');
+    if (ignoredSites.includes(currentDomain)) {
+      ignoreBtn.innerHTML = '&#10003;';
+      ignoreBtn.disabled = true;
+      ignoreBtn.title = 'Site ignored';
+    } else {
+      ignoreBtn.innerHTML = '&#128535;';
+      ignoreBtn.disabled = false;
+      ignoreBtn.title = 'Ignore this site';
+    }
   } else {
     document.getElementById('current-domain').textContent = '—';
     document.getElementById('current-time').textContent = '';
     document.getElementById('current-favicon').src = '';
+    document.getElementById('quick-actions').style.display = 'none';
   }
 
   // Top sites
@@ -166,6 +281,11 @@ async function loadPopup() {
         </div>`;
     }).join('');
   }
+
+  // Pause state
+  chrome.runtime.sendMessage({ type: 'GET_PAUSE_STATE' }, (res) => {
+    if (res) updatePauseUI(res.paused);
+  });
 
   // Focus session state
   chrome.runtime.sendMessage({ type: 'GET_FOCUS' }, (res) => {
@@ -208,4 +328,5 @@ document.getElementById('view-all').addEventListener('click', (e) => {
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 
+initTheme();
 loadPopup();

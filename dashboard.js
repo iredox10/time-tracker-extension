@@ -1,4 +1,4 @@
-// dashboard.js v2
+// dashboard.js v3
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -33,13 +33,19 @@ function formatDateLabel(d) {
   return label;
 }
 
+function formatDateTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+}
+
 async function getDay(date) {
   return new Promise(r => chrome.storage.local.get([date], res => r(res[date] || {})));
 }
 
 async function getSettings() {
   return new Promise(r => chrome.storage.local.get(['settings'], res =>
-    r(res.settings || { limits:{}, productivity:{}, limitAlerts:true })
+    r(res.settings || { limits:{}, productivity:{}, limitAlerts:true, domainNotes:{} })
   ));
 }
 
@@ -58,6 +64,7 @@ function parseDayData(day) {
   const browserTotal = day['_browser_total'] || 0;
   for (const [k,v] of Object.entries(day)) {
     if (k === '_browser_total' || k === '_timeline') continue;
+    if (k.startsWith('title|') || k.startsWith('visits|') || k.startsWith('urlvisits|')) continue;
     if (k.startsWith('url|')) pages.push({ url: k.slice(4), seconds: v });
     else if (!k.startsWith('_')) domains.push({ domain: k, seconds: v });
   }
@@ -73,6 +80,15 @@ function calcProdScore(domains, productivity) {
     if ((productivity[domain]||'neutral') === 'productive') prod += seconds;
   }
   return total === 0 ? null : Math.round((prod/total)*100);
+}
+
+function calcDistScore(domains, productivity) {
+  let dist = 0, total = 0;
+  for (const {domain, seconds} of domains) {
+    total += seconds;
+    if ((productivity[domain]||'neutral') === 'distracting') dist += seconds;
+  }
+  return total === 0 ? null : Math.round((dist/total)*100);
 }
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -132,14 +148,17 @@ async function renderCurrentView() {
   if (currentView === 'weekly') { await renderWeekly(settings); return; }
   if (currentView === 'monthly') { await renderMonthly(); return; }
   if (currentView === 'export') { initExport(); return; }
+  if (currentView === 'focus-history') { await renderFocusHistory(); return; }
+  if (currentView === 'all-time') { await renderAllTimePages(); return; }
+  if (currentView === 'search') { initGlobalSearch(); return; }
 
   const day = await getDay(currentDate);
   const { domains, pages, browserTotal } = parseDayData(day);
 
   switch (currentView) {
     case 'overview': renderOverview(day, domains, pages, browserTotal, settings); break;
-    case 'sites': renderSites(domains, browserTotal, settings); break;
-    case 'pages': renderPages(pages, document.getElementById('page-search').value); break;
+    case 'sites': renderSites(day, domains, browserTotal, settings); break;
+    case 'pages': renderPages(day, pages, document.getElementById('page-search').value); break;
     case 'timeline': renderTimeline(day); break;
     case 'summary': await renderSummary(domains, pages, browserTotal, settings); break;
   }
@@ -162,13 +181,17 @@ function renderOverview(day, domains, pages, browserTotal, settings) {
     container.innerHTML = '<p style="color:var(--text3);text-align:center;padding:18px 0">No data for this day.</p>';
   } else {
     const max = domains[0].seconds;
+    const notes = settings.domainNotes || {};
     container.innerHTML = domains.slice(0,10).map(({domain,seconds}) => {
       const pct = max > 0 ? Math.round((seconds/max)*100) : 0;
       const p = prod[domain] || 'neutral';
+      const noteHtml = notes[domain]
+        ? `<span class="note-badge" title="${esc(notes[domain])}">&#128221;</span>` : '';
       return `<div class="domain-row">
         <div class="domain-row-header">
           <img class="domain-favicon" src="${faviconUrl(domain)}" alt="" />
           <span class="domain-name">${esc(domain)}</span>
+          ${noteHtml}
           <span class="domain-time">${fmt(seconds)}</span>
         </div>
         <div class="bar-bg"><div class="bar-fill ${p}" style="width:${pct}%"></div></div>
@@ -239,15 +262,17 @@ function drawDonut(domains, productivity) {
 
 // ─── Sites ────────────────────────────────────────────────────────────────────
 
-function renderSites(domains, browserTotal, settings) {
+function renderSites(day, domains, browserTotal, settings) {
   const tbody = document.getElementById('sites-tbody');
   const prod = settings.productivity || {};
+  const notes = settings.domainNotes || {};
   if (domains.length === 0) {
-    tbody.innerHTML = '<tr class="empty-row"><td colspan="5">No data for this day.</td></tr>'; return;
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="7">No data for this day.</td></tr>'; return;
   }
   tbody.innerHTML = domains.map(({domain,seconds}) => {
     const pct = browserTotal > 0 ? ((seconds/browserTotal)*100).toFixed(1) : '0.0';
     const p = prod[domain] || 'neutral';
+    const visits = day['visits|' + domain] || '—';
     const limit = (settings.limits||{})[domain];
     let limitCell = '<span class="limit-badge limit-none">—</span>';
     if (limit) {
@@ -255,35 +280,54 @@ function renderSites(domains, browserTotal, settings) {
         ? `<span class="limit-badge limit-over">Over ${fmt(limit)}</span>`
         : `<span class="limit-badge limit-ok">${fmt(seconds)} / ${fmt(limit)}</span>`;
     }
+    const noteHtml = notes[domain]
+      ? `<span class="note-badge" title="${esc(notes[domain])}">&#128221; <span class="note-text">${esc(notes[domain])}</span></span>`
+      : '<span style="color:var(--text3)">—</span>';
     return `<tr>
       <td class="fav-cell"><img src="${faviconUrl(domain)}" alt="" />${esc(domain)}</td>
       <td>${fmt(seconds)}</td>
       <td class="pct-cell">${pct}%</td>
+      <td class="visits-cell">${visits}</td>
       <td><span class="prod-badge ${p}">${p}</span></td>
       <td>${limitCell}</td>
+      <td>${noteHtml}</td>
     </tr>`;
   }).join('');
 }
 
 // ─── Pages ────────────────────────────────────────────────────────────────────
 
-function renderPages(pages, filter) {
+function renderPages(day, pages, filter) {
   allPages = pages;
   const filtered = filter ? pages.filter(p => p.url.toLowerCase().includes(filter.toLowerCase())) : pages;
   const tbody = document.getElementById('pages-tbody');
   if (filtered.length === 0) {
-    tbody.innerHTML = '<tr class="empty-row"><td colspan="2">No pages found.</td></tr>'; return;
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="3">No pages found.</td></tr>'; return;
   }
-  tbody.innerHTML = filtered.map(({url,seconds}) => `<tr>
-    <td class="url-cell" title="${esc(url)}">
-      <a href="${esc(url)}" target="_blank" style="color:var(--blue);text-decoration:none">${esc(url)}</a>
-    </td>
-    <td>${fmt(seconds)}</td>
-  </tr>`).join('');
+  tbody.innerHTML = filtered.map(({url,seconds}) => {
+    const title = day['title|' + url] || '';
+    return `<tr>
+      <td class="url-cell" title="${esc(url)}">
+        <a href="${esc(url)}" target="_blank" style="color:var(--blue);text-decoration:none">${esc(url)}</a>
+      </td>
+      <td class="title-cell" title="${esc(title)}">${esc(title) || '<span style="color:var(--text3)">—</span>'}</td>
+      <td>${fmt(seconds)}</td>
+    </tr>`;
+  }).join('');
 }
 
-document.getElementById('page-search').addEventListener('input', e => {
-  renderPages(allPages, e.target.value);
+// Update pages table header to include Title column
+(function() {
+  const thead = document.querySelector('#view-pages .data-table thead tr');
+  if (thead && thead.children.length === 2) {
+    thead.innerHTML = '<th>URL</th><th>Title</th><th>Time</th>';
+  }
+})();
+
+document.getElementById('page-search').addEventListener('input', async e => {
+  const day = await getDay(currentDate);
+  const { pages } = parseDayData(day);
+  renderPages(day, pages, e.target.value);
 });
 
 // ─── Timeline ─────────────────────────────────────────────────────────────────
@@ -294,7 +338,6 @@ function renderTimeline(day) {
   const timeline = day['_timeline'] || {};
   const container = document.getElementById('timeline-container');
 
-  // Find all unique domains for color mapping
   const allDomains = new Set();
   for (const h of Object.values(timeline)) {
     for (const d of Object.keys(h)) allDomains.add(d);
@@ -302,7 +345,6 @@ function renderTimeline(day) {
   const domainColors = {};
   [...allDomains].forEach((d,i) => { domainColors[d] = TIMELINE_COLORS[i % TIMELINE_COLORS.length]; });
 
-  // Max value for scaling
   let maxHourTotal = 0;
   for (let h = 0; h < 24; h++) {
     const hour = timeline[String(h)] || {};
@@ -315,7 +357,6 @@ function renderTimeline(day) {
     const hour = timeline[String(h)] || {};
     const total = Object.values(hour).reduce((a,b) => a+b, 0);
     if (total === 0 && !timeline[String(h)]) {
-      // Only show empty hours if there's activity in the day
       if (maxHourTotal === 0) continue;
     }
     const label = h === 0 ? '12am' : h < 12 ? `${h}am` : h === 12 ? '12pm' : `${h-12}pm`;
@@ -324,7 +365,7 @@ function renderTimeline(day) {
     const segments = Object.entries(hour).sort((a,b) => b[1]-a[1]).map(([domain,sec]) => {
       const segPct = total > 0 ? (sec/total)*100 : 0;
       const color = domainColors[domain] || '#a78bfa';
-      return `<div class="timeline-segment" style="width:${segPct}%;background:${color};min-width:${segPct>5?0:0}px" title="${domain}: ${fmt(sec)}">${segPct>15?domain:''}</div>`;
+      return `<div class="timeline-segment" style="width:${segPct}%;background:${color}" title="${domain}: ${fmt(sec)}">${segPct>15?domain:''}</div>`;
     }).join('');
 
     html += `<div class="timeline-row">
@@ -343,14 +384,11 @@ async function renderHeatmap() {
   const allDays = await getAllDays();
   const grid = document.getElementById('heatmap-grid');
 
-  // Build 90 days from today backwards, padded to week boundaries
   const todayDate = new Date(getToday() + 'T12:00:00');
   const startDate = new Date(todayDate);
   startDate.setDate(startDate.getDate() - 89);
-  // Align to Sunday
   while (startDate.getDay() !== 0) startDate.setDate(startDate.getDate()-1);
 
-  // Max value for color scaling
   let maxSec = 0;
   for (const day of Object.values(allDays)) maxSec = Math.max(maxSec, day['_browser_total']||0);
 
@@ -365,15 +403,17 @@ async function renderHeatmap() {
   let html = '';
   const cur = new Date(startDate);
   while (cur <= todayDate) {
-    // Start of week column
     html += '<div class="heatmap-week">';
     for (let d = 0; d < 7; d++) {
       const dateStr = cur.toISOString().slice(0,10);
       const isFuture = cur > todayDate;
       const dayData = allDays[dateStr] || {};
       const secs = dayData['_browser_total'] || 0;
-      html += `<div class="heatmap-day" 
+      // Add data-date for click-to-navigate and cursor:pointer on days with data
+      const hasData = !isFuture && secs > 0;
+      html += `<div class="heatmap-day${hasData ? ' heatmap-day-clickable' : ''}"
         style="background:${isFuture ? '#0f0f13' : heatColor(secs)};border:1px solid #0f0f13;"
+        data-date="${isFuture ? '' : dateStr}"
         data-tip="${isFuture ? '' : dateStr + ': ' + fmt(secs)}"></div>`;
       cur.setDate(cur.getDate()+1);
     }
@@ -381,6 +421,24 @@ async function renderHeatmap() {
   }
 
   grid.innerHTML = html;
+
+  // Click on heatmap day → navigate to that date in overview
+  grid.querySelectorAll('.heatmap-day-clickable').forEach(cell => {
+    cell.addEventListener('click', () => {
+      const date = cell.dataset.date;
+      if (!date) return;
+      currentDate = date;
+      updateDateUI();
+      // Switch to overview view
+      currentView = 'overview';
+      document.querySelectorAll('.nav-item').forEach(n => {
+        n.classList.toggle('active', n.dataset.view === 'overview');
+      });
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-overview').classList.add('active');
+      renderCurrentView();
+    });
+  });
 }
 
 // ─── Weekly ───────────────────────────────────────────────────────────────────
@@ -389,8 +447,7 @@ async function renderWeekly(settings) {
   const allDays = await getAllDays();
   const today = new Date(getToday() + 'T12:00:00');
 
-  // This week: Mon–Sun containing today
-  const dayOfWeek = today.getDay(); // 0=Sun
+  const dayOfWeek = today.getDay();
   const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const thisMonday = new Date(today); thisMonday.setDate(today.getDate() + mondayOffset);
 
@@ -409,14 +466,44 @@ async function renderWeekly(settings) {
   const lastWeekTotal = lastWeekDates.reduce((s,d) => s + ((allDays[d]||{})['_browser_total']||0), 0);
   const diff = thisWeekTotal - lastWeekTotal;
 
-  // Cards
+  // Distraction score trend
+  const prod = settings.productivity || {};
+  function weekDistScore(dates) {
+    let distSecs = 0, totalSecs = 0;
+    for (const date of dates) {
+      const day = allDays[date] || {};
+      for (const [k,v] of Object.entries(day)) {
+        if (!k.startsWith('url|') && !k.startsWith('_') && !k.startsWith('title|') &&
+            !k.startsWith('visits|') && !k.startsWith('urlvisits|')) {
+          totalSecs += v;
+          if ((prod[k]||'neutral') === 'distracting') distSecs += v;
+        }
+      }
+    }
+    return totalSecs === 0 ? null : Math.round((distSecs/totalSecs)*100);
+  }
+  const thisDistScore = weekDistScore(thisWeekDates);
+  const lastDistScore = weekDistScore(lastWeekDates);
+  const distTrend = (thisDistScore !== null && lastDistScore !== null)
+    ? (thisDistScore - lastDistScore) : null;
+  const distTrendHtml = distTrend !== null
+    ? `<div class="card">
+        <div class="card-label">Distraction Trend</div>
+        <div class="card-value ${distTrend <= 0 ? 'green' : 'red'}">
+          ${distTrend >= 0 ? '+' : ''}${distTrend}%
+          <span style="font-size:13px;font-weight:400;color:var(--text3)"> vs last wk</span>
+        </div>
+       </div>`
+    : '';
+
   document.getElementById('weekly-cards').innerHTML = `
     <div class="card"><div class="card-label">This Week</div><div class="card-value">${fmt(thisWeekTotal)}</div></div>
     <div class="card"><div class="card-label">Last Week</div><div class="card-value">${fmt(lastWeekTotal)}</div></div>
     <div class="card"><div class="card-label">vs Last Week</div><div class="card-value ${diff<=0?'green':''}">${diff>=0?'+':''}${fmt(Math.abs(diff))}</div></div>
-    <div class="card"><div class="card-label">Daily Avg</div><div class="card-value">${fmt(Math.round(thisWeekTotal/7))}</div></div>`;
+    <div class="card"><div class="card-label">Daily Avg</div><div class="card-value">${fmt(Math.round(thisWeekTotal/7))}</div></div>
+    ${distTrendHtml}`;
 
-  // Bar chart: this week vs last week
+  // Bar chart
   const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   const maxVal = Math.max(
     ...thisWeekDates.map(d => (allDays[d]||{})['_browser_total']||0),
@@ -451,13 +538,13 @@ async function renderWeekly(settings) {
   for (const date of thisWeekDates) {
     const day = allDays[date] || {};
     for (const [k,v] of Object.entries(day)) {
-      if (!k.startsWith('url|') && !k.startsWith('_')) {
+      if (!k.startsWith('url|') && !k.startsWith('_') && !k.startsWith('title|') &&
+          !k.startsWith('visits|') && !k.startsWith('urlvisits|')) {
         weekDomainTotals[k] = (weekDomainTotals[k]||0) + v;
       }
     }
   }
   const topWeekSites = Object.entries(weekDomainTotals).sort((a,b)=>b[1]-a[1]).slice(0,8);
-  const prod = settings.productivity || {};
   const maxWeek = topWeekSites[0]?.[1] || 1;
 
   document.getElementById('weekly-top-sites').innerHTML = topWeekSites.length === 0
@@ -543,17 +630,173 @@ async function renderSummary(domains, pages, browserTotal, settings) {
         `<li><img src="${faviconUrl(domain)}" alt="" />${esc(domain)} <span>${fmt(seconds)}</span></li>`
       ).join('');
 
-  // The calendar day before the currently-viewed date
   const prevDateObj = new Date(currentDate + 'T12:00:00');
   prevDateObj.setDate(prevDateObj.getDate() - 1);
   const prevDateStr = prevDateObj.toISOString().slice(0, 10);
   const prevDay = await getDay(prevDateStr);
-  const prevDomains = new Set(Object.keys(prevDay).filter(k => !k.startsWith('url|') && !k.startsWith('_')));
+  const prevDomains = new Set(Object.keys(prevDay).filter(k =>
+    !k.startsWith('url|') && !k.startsWith('_') && !k.startsWith('title|') &&
+    !k.startsWith('visits|') && !k.startsWith('urlvisits|')));
   const newSites = domains.filter(({domain}) => !prevDomains.has(domain));
 
   document.getElementById('summary-new-label').textContent = newSites.length > 0 ? 'New sites (not visited yesterday)' : '';
   document.getElementById('summary-new-list').innerHTML = newSites.map(({domain}) =>
     `<li>${esc(domain)}</li>`).join('');
+}
+
+// ─── Focus History ────────────────────────────────────────────────────────────
+
+async function renderFocusHistory() {
+  const focusHistory = await new Promise(r =>
+    chrome.storage.local.get(['focusHistory'], res => r(res.focusHistory || []))
+  );
+  const tbody = document.getElementById('focus-history-tbody');
+
+  if (focusHistory.length === 0) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="4">No focus sessions recorded yet.</td></tr>';
+    return;
+  }
+
+  // Sort most recent first
+  const sorted = [...focusHistory].reverse();
+  tbody.innerHTML = sorted.map(session => {
+    const startDate = session.startTime ? new Date(session.startTime).toLocaleDateString() : '—';
+    const startTime = session.startTime ? new Date(session.startTime).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }) : '—';
+    const dur = session.durationMins ? session.durationMins + ' min' : '—';
+    const completed = session.completed;
+    const badge = completed
+      ? '<span class="focus-badge completed">Completed</span>'
+      : '<span class="focus-badge stopped">Stopped</span>';
+    return `<tr>
+      <td>${startDate}</td>
+      <td>${startTime}</td>
+      <td>${dur}</td>
+      <td>${badge}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ─── All-Time Pages Leaderboard ───────────────────────────────────────────────
+
+async function renderAllTimePages() {
+  const allDays = await getAllDays();
+  const urlTotals = {};   // url → seconds
+  const urlTitles = {};   // url → latest title
+
+  for (const [date, day] of Object.entries(allDays)) {
+    for (const [k, v] of Object.entries(day)) {
+      if (k.startsWith('url|')) {
+        const url = k.slice(4);
+        urlTotals[url] = (urlTotals[url] || 0) + v;
+      }
+      if (k.startsWith('title|')) {
+        const url = k.slice(6);
+        // Keep last seen title (latest date wins since Object.entries order isn't guaranteed,
+        // we just overwrite – good enough)
+        if (v) urlTitles[url] = v;
+      }
+    }
+  }
+
+  const sorted = Object.entries(urlTotals)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 50);
+
+  const tbody = document.getElementById('all-time-tbody');
+  if (sorted.length === 0) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="4">No page data recorded yet.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = sorted.map(([url, seconds], i) => {
+    const title = urlTitles[url] || '';
+    return `<tr>
+      <td class="rank-cell">${i + 1}</td>
+      <td class="url-cell" title="${esc(url)}">
+        <a href="${esc(url)}" target="_blank" style="color:var(--blue);text-decoration:none">${esc(url)}</a>
+      </td>
+      <td class="title-cell" title="${esc(title)}">${esc(title) || '<span style="color:var(--text3)">—</span>'}</td>
+      <td>${fmt(seconds)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ─── Global Search ────────────────────────────────────────────────────────────
+
+let searchAllDays = null;
+let searchInitialized = false;
+
+async function initGlobalSearch() {
+  if (!searchInitialized) {
+    searchInitialized = true;
+    const input = document.getElementById('global-search-input');
+    input.addEventListener('input', () => runGlobalSearch(input.value.trim()));
+  }
+  // Pre-load all days once
+  if (!searchAllDays) {
+    searchAllDays = await getAllDays();
+  }
+  const input = document.getElementById('global-search-input');
+  if (input.value.trim()) {
+    runGlobalSearch(input.value.trim());
+  } else {
+    document.getElementById('search-results-info').textContent = 'Type to search across all recorded history.';
+    document.getElementById('search-results-table').style.display = 'none';
+    document.getElementById('search-empty').style.display = 'none';
+  }
+}
+
+function runGlobalSearch(query) {
+  if (!searchAllDays) return;
+  const info = document.getElementById('search-results-info');
+  const table = document.getElementById('search-results-table');
+  const empty = document.getElementById('search-empty');
+  const tbody = document.getElementById('search-results-tbody');
+
+  if (!query) {
+    info.textContent = 'Type to search across all recorded history.';
+    table.style.display = 'none';
+    empty.style.display = 'none';
+    return;
+  }
+
+  const q = query.toLowerCase();
+  const results = [];
+
+  for (const [date, day] of Object.entries(searchAllDays).sort().reverse()) {
+    for (const [k, v] of Object.entries(day)) {
+      if (k.startsWith('_') || k.startsWith('title|') ||
+          k.startsWith('visits|') || k.startsWith('urlvisits|')) continue;
+      const isUrl = k.startsWith('url|');
+      const key = isUrl ? k.slice(4) : k;
+      if (key.toLowerCase().includes(q)) {
+        results.push({ date, key, seconds: v, isUrl });
+        if (results.length >= 200) break;
+      }
+    }
+    if (results.length >= 200) break;
+  }
+
+  info.textContent = `${results.length} result${results.length !== 1 ? 's' : ''}${results.length >= 200 ? ' (showing first 200)' : ''}`;
+
+  if (results.length === 0) {
+    table.style.display = 'none';
+    empty.style.display = 'block';
+    return;
+  }
+
+  empty.style.display = 'none';
+  table.style.display = 'table';
+  tbody.innerHTML = results.map(({ date, key, seconds, isUrl }) => {
+    const display = isUrl
+      ? `<a href="${esc(key)}" target="_blank" style="color:var(--blue);text-decoration:none">${esc(key)}</a>`
+      : `<span style="display:flex;align-items:center;gap:6px"><img src="${faviconUrl(key)}" style="width:13px;height:13px;border-radius:2px" alt="" />${esc(key)}</span>`;
+    return `<tr>
+      <td style="white-space:nowrap;color:var(--text3)">${date}</td>
+      <td class="url-cell">${display}</td>
+      <td>${fmt(seconds)}</td>
+    </tr>`;
+  }).join('');
 }
 
 // ─── Export ───────────────────────────────────────────────────────────────────
@@ -579,11 +822,17 @@ async function getExportRows() {
   for (const [date, day] of Object.entries(allDays).sort()) {
     if (date < from || date > to) continue;
     if (inclTotals && day['_browser_total'])
-      rows.push({ date, type:'browser_total', key:'_browser_total', seconds:day['_browser_total'] });
+      rows.push({ date, type:'browser_total', key:'_browser_total', seconds:day['_browser_total'], title:'' });
     for (const [k,v] of Object.entries(day)) {
       if (k === '_browser_total' || k === '_timeline') continue;
-      if (k.startsWith('url|') && inclPages) rows.push({ date, type:'page', key:k.slice(4), seconds:v });
-      else if (!k.startsWith('url|') && !k.startsWith('_') && inclDomains) rows.push({ date, type:'domain', key:k, seconds:v });
+      if (k.startsWith('title|') || k.startsWith('visits|') || k.startsWith('urlvisits|')) continue;
+      if (k.startsWith('url|') && inclPages) {
+        const url = k.slice(4);
+        const title = day['title|' + url] || '';
+        rows.push({ date, type:'page', key:url, seconds:v, title });
+      } else if (!k.startsWith('url|') && !k.startsWith('_') && inclDomains) {
+        rows.push({ date, type:'domain', key:k, seconds:v, title:'' });
+      }
     }
   }
   return rows;
@@ -591,9 +840,9 @@ async function getExportRows() {
 
 document.getElementById('export-csv').addEventListener('click', async () => {
   const rows = await getExportRows();
-  const header = 'date,type,domain_or_url,seconds,minutes\n';
+  const header = 'date,type,domain_or_url,seconds,minutes,title\n';
   const body = rows.map(r =>
-    `${r.date},${r.type},"${r.key.replace(/"/g,'""')}",${r.seconds},${(r.seconds/60).toFixed(2)}`
+    `${r.date},${r.type},"${r.key.replace(/"/g,'""')}",${r.seconds},${(r.seconds/60).toFixed(2)},"${(r.title||'').replace(/"/g,'""')}"`
   ).join('\n');
   downloadFile('time-tracker-export.csv', 'text/csv', header + body);
 });
@@ -604,6 +853,7 @@ document.getElementById('export-json').addEventListener('click', async () => {
   for (const r of rows) {
     if (!out[r.date]) out[r.date] = {};
     out[r.date][r.key] = r.seconds;
+    if (r.title) out[r.date]['title|' + r.key] = r.title;
   }
   downloadFile('time-tracker-export.json', 'application/json', JSON.stringify(out, null, 2));
 });
@@ -652,9 +902,13 @@ function processImportFile(file) {
       for (const [date, dayData] of Object.entries(data)) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
         const existing = allDays[date] || {};
-        // Merge: add values together
         for (const [k,v] of Object.entries(dayData)) {
-          existing[k] = (existing[k]||0) + (typeof v === 'number' ? v : 0);
+          if (typeof v === 'string') {
+            // title keys — just overwrite
+            existing[k] = v;
+          } else {
+            existing[k] = (existing[k]||0) + (typeof v === 'number' ? v : 0);
+          }
         }
         await new Promise(r => chrome.storage.local.set({ [date]: existing }, r));
         daysImported++;
@@ -662,6 +916,8 @@ function processImportFile(file) {
 
       status.textContent = `Imported ${daysImported} day(s) successfully.`;
       status.className = 'import-status ok';
+      // Invalidate search cache
+      searchAllDays = null;
     } catch(err) {
       status.textContent = 'Invalid JSON file: ' + err.message;
       status.className = 'import-status err';
@@ -676,5 +932,7 @@ updateDateUI();
 renderCurrentView();
 
 setInterval(() => {
-  if (!['export','heatmap'].includes(currentView)) renderCurrentView();
+  if (!['export','heatmap','focus-history','all-time','search'].includes(currentView)) {
+    renderCurrentView();
+  }
 }, 30000);

@@ -183,3 +183,78 @@ body { display: flex; }
 .import-status.err { color: var(--red); }
 
 .empty-row td { text-align: center; color: var(--text3); padding: 22px; }
+
+/* ── Visits column ───────────────────────────────── */
+.visits-cell { color: var(--text2); }
+
+/* ── Title column (pages / all-time) ─────────────── */
+.title-cell {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text2);
+  font-size: 11px;
+}
+
+/* ── Rank column (all-time leaderboard) ──────────── */
+.rank-cell {
+  color: var(--text3);
+  font-size: 11px;
+  font-weight: 700;
+  width: 30px;
+  text-align: center;
+}
+
+/* ── Domain note badge ───────────────────────────── */
+.note-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  cursor: default;
+  color: var(--yellow);
+  flex-shrink: 0;
+}
+.note-text {
+  font-size: 10px;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 120px;
+}
+
+/* ── Focus history badges ────────────────────────── */
+.focus-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.focus-badge.completed { background: rgba(74,222,128,0.12); color: var(--green); }
+.focus-badge.stopped { background: rgba(248,113,113,0.12); color: var(--red); }
+
+/* ── Heatmap clickable cells ─────────────────────── */
+.heatmap-day-clickable { cursor: pointer; }
+.heatmap-day-clickable:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── Search results ──────────────────────────────── */
+.search-results-info {
+  font-size: 11px;
+  color: var(--text3);
+  margin-bottom: 10px;
+  min-height: 18px;
+}
+.search-empty {
+  text-align: center;
+  color: var(--text3);
+  font-size: 12px;
+  padding: 28px 0;
+}
+
+/* ── Card color variants ─────────────────────────── */
+.card-value.red { color: var(--red); }

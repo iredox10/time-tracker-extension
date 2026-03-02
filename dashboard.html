@@ -21,6 +21,9 @@
       <a href="#" class="nav-item" data-view="weekly">Weekly</a>
       <a href="#" class="nav-item" data-view="monthly">Monthly</a>
       <a href="#" class="nav-item" data-view="summary">Daily Summary</a>
+      <a href="#" class="nav-item" data-view="focus-history">Focus History</a>
+      <a href="#" class="nav-item" data-view="all-time">All-Time Pages</a>
+      <a href="#" class="nav-item" data-view="search">Search</a>
       <a href="#" class="nav-item" data-view="export">Export / Import</a>
     </nav>
     <div class="sidebar-footer">
@@ -85,8 +88,10 @@
               <th>Domain</th>
               <th>Time</th>
               <th>% of total</th>
+              <th>Visits</th>
               <th>Productivity</th>
               <th>Limit</th>
+              <th>Note</th>
             </tr>
           </thead>
           <tbody id="sites-tbody"></tbody>
@@ -171,6 +176,64 @@
 
         <div class="summary-subtitle" id="summary-new-label"></div>
         <ul class="summary-new" id="summary-new-list"></ul>
+      </div>
+    </section>
+
+    <!-- ── Focus History ── -->
+    <section class="view" id="view-focus-history">
+      <div class="panel">
+        <div class="panel-title">Focus Session History</div>
+        <table class="data-table" id="focus-history-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Start Time</th>
+              <th>Duration</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="focus-history-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── All-Time Pages ── -->
+    <section class="view" id="view-all-time">
+      <div class="panel">
+        <div class="panel-title">All-Time Top Pages (by total time)</div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Page</th>
+              <th>Title</th>
+              <th>Total Time</th>
+            </tr>
+          </thead>
+          <tbody id="all-time-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── Global Search ── -->
+    <section class="view" id="view-search">
+      <div class="panel">
+        <div class="panel-title">Search Across All History</div>
+        <div class="search-bar">
+          <input type="text" id="global-search-input" placeholder="Search domains and URLs..." autocomplete="off" />
+        </div>
+        <div id="search-results-info" class="search-results-info"></div>
+        <table class="data-table" id="search-results-table" style="display:none">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Domain / URL</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="search-results-tbody"></tbody>
+        </table>
+        <div id="search-empty" class="search-empty" style="display:none">No results found.</div>
       </div>
     </section>
 
