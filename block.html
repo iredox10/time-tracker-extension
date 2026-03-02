@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Site Blocked — Time Tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: #0c0c12;
+      color: #e2e2f0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .card {
+      background: #16161f;
+      border: 1px solid #2e1e3e;
+      border-radius: 20px;
+      padding: 48px 56px;
+      text-align: center;
+      max-width: 520px;
+      width: 100%;
+      box-shadow: 0 0 80px rgba(167, 139, 250, 0.07);
+    }
+
+    .icon {
+      font-size: 64px;
+      margin-bottom: 20px;
+      display: block;
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 800;
+      color: #f87171;
+      margin-bottom: 10px;
+    }
+
+    .domain {
+      font-size: 18px;
+      font-weight: 700;
+      color: #a78bfa;
+      margin-bottom: 16px;
+      word-break: break-all;
+    }
+
+    .reason {
+      font-size: 14px;
+      color: #6666aa;
+      line-height: 1.6;
+      margin-bottom: 32px;
+    }
+
+    .reason span {
+      color: #9090b8;
+    }
+
+    .time-display {
+      background: #111118;
+      border: 1px solid #1e1e2e;
+      border-radius: 12px;
+      padding: 16px 24px;
+      margin-bottom: 28px;
+      display: inline-block;
+    }
+
+    .time-display .label {
+      font-size: 11px;
+      color: #555577;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      margin-bottom: 4px;
+    }
+
+    .time-display .value {
+      font-size: 28px;
+      font-weight: 900;
+      color: #f87171;
+      letter-spacing: -1px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .btn-back {
+      background: #7c5cbf;
+      border: none;
+      color: #fff;
+      padding: 12px 28px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+
+    .btn-back:hover { background: #a78bfa; }
+
+    .btn-override {
+      background: transparent;
+      border: 1px solid #2e2e42;
+      color: #666688;
+      padding: 12px 28px;
+      border-radius: 10px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-override:hover {
+      border-color: #f87171;
+      color: #f87171;
+    }
+
+    .motivational {
+      margin-top: 28px;
+      font-size: 12px;
+      color: #333355;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="icon">&#128683;</span>
+    <h1>Site Blocked</h1>
+    <div class="domain" id="domain-name">example.com</div>
+    <p class="reason" id="reason-text">
+      You've reached your daily time limit for this site.
+    </p>
+
+    <div class="time-display">
+      <div class="label">Time spent today</div>
+      <div class="value" id="time-spent">—</div>
+    </div>
+
+    <div class="actions">
+      <a href="javascript:history.back()" class="btn-back">Go Back</a>
+      <button class="btn-override" id="btn-override">Override (5 min)</button>
+    </div>
+
+    <p class="motivational" id="quote"></p>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const domain = params.get('domain') || 'this site';
+    const reason = params.get('reason');
+
+    document.getElementById('domain-name').textContent = domain;
+
+    if (reason === 'schedule') {
+      document.getElementById('reason-text').innerHTML =
+        `This site is blocked during your <span>scheduled block window</span>.`;
+    }
+
+    const quotes = [
+      "Focus is the art of knowing what to ignore.",
+      "The successful warrior is the average man, with laser-like focus.",
+      "Your future self is watching you right now through your memories.",
+      "Do the hard work now. Future you will thank present you.",
+      "Discipline is choosing between what you want now and what you want most."
+    ];
+    document.getElementById('quote').textContent =
+      '"' + quotes[Math.floor(Math.random() * quotes.length)] + '"';
+
+    // Load time spent
+    const today = new Date().toISOString().slice(0, 10);
+    chrome.storage.local.get([today], result => {
+      const day = result[today] || {};
+      const secs = day[domain] || 0;
+      const h = Math.floor(secs / 3600);
+      const m = Math.floor((secs % 3600) / 60);
+      document.getElementById('time-spent').textContent =
+        h > 0 ? `${h}h ${m}m` : `${m}m`;
+    });
+
+    // Override: send to background which sets an alarm to re-enable blocking after 5 min
+    document.getElementById('btn-override').addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'OVERRIDE_BLOCK', domain, minutes: 5 }, () => {
+        history.back();
+      });
+    });
+  </script>
+</body>
+</html>

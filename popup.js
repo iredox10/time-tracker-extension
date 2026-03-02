@@ -1,4 +1,4 @@
-// popup.js
+// popup.js v2
 
 function formatSeconds(s) {
   s = Math.floor(s || 0);
@@ -10,72 +10,189 @@ function formatSeconds(s) {
   return `${sec}s`;
 }
 
-function getToday() {
-  return new Date().toISOString().slice(0, 10);
-}
+function getToday() { return new Date().toISOString().slice(0, 10); }
 
 function getDomain(url) {
   try {
     const u = new URL(url);
     if (!['http:', 'https:'].includes(u.protocol)) return null;
-    return u.hostname;
+    return u.hostname.replace(/^www\./, '');
   } catch { return null; }
 }
 
+function faviconUrl(domain) {
+  return `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+async function getSettings() {
+  return new Promise(r => chrome.storage.local.get(['settings'], res =>
+    r(res.settings || { limits: {}, limitAlerts: true, productivity: {}, dailyGoalSeconds: 0 })
+  ));
+}
+
+// ─── Productivity score ───────────────────────────────────────────────────────
+
+function calcProductivityScore(domains, productivity) {
+  let prodSecs = 0, distSecs = 0, totalSecs = 0;
+  for (const { domain, seconds } of domains) {
+    totalSecs += seconds;
+    const label = productivity[domain] || 'neutral';
+    if (label === 'productive') prodSecs += seconds;
+    if (label === 'distracting') distSecs += seconds;
+  }
+  if (totalSecs === 0) return null;
+  return Math.round((prodSecs / totalSecs) * 100);
+}
+
+// ─── Focus session UI ─────────────────────────────────────────────────────────
+
+let focusInterval = null;
+
+function startFocusCountdown(endTime) {
+  clearInterval(focusInterval);
+  document.getElementById('focus-idle').style.display = 'none';
+  document.getElementById('focus-active').style.display = 'flex';
+
+  function tick() {
+    const remaining = Math.max(0, endTime - Date.now());
+    const m = Math.floor(remaining / 60000);
+    const s = Math.floor((remaining % 60000) / 1000);
+    document.getElementById('focus-remaining').textContent =
+      `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    if (remaining <= 0) {
+      clearInterval(focusInterval);
+      document.getElementById('focus-idle').style.display = 'flex';
+      document.getElementById('focus-active').style.display = 'none';
+    }
+  }
+  tick();
+  focusInterval = setInterval(tick, 1000);
+}
+
+// ─── Main loader ──────────────────────────────────────────────────────────────
+
 async function loadPopup() {
   const today = getToday();
+  const [result, settings, metaRes] = await Promise.all([
+    new Promise(r => chrome.storage.local.get([today], res => r(res[today] || {}))),
+    getSettings(),
+    new Promise(r => chrome.storage.local.get(['meta'], res => r(res.meta || {})))
+  ]);
 
-  // Get today's data from storage
-  const result = await chrome.storage.local.get([today]);
-  const day = result[today] || {};
+  const day = result;
+  const productivity = settings.productivity || {};
+
+  // Parse domain entries
+  const domains = Object.entries(day)
+    .filter(([k]) => !k.startsWith('url|') && !k.startsWith('_'))
+    .map(([domain, seconds]) => ({ domain, seconds }))
+    .sort((a, b) => b.seconds - a.seconds);
 
   // Browser total
   const browserTotal = day['_browser_total'] || 0;
   document.getElementById('browser-total').textContent = formatSeconds(browserTotal);
 
-  // Current active tab
+  // Streak
+  const streak = metaRes.streak || 0;
+  document.getElementById('streak-val').textContent = streak;
+
+  // Goal
+  const goal = settings.dailyGoalSeconds || 0;
+  if (goal > 0) {
+    const pct = Math.min(100, Math.round((browserTotal / goal) * 100));
+    document.getElementById('goal-val').textContent = pct + '%';
+  } else {
+    document.getElementById('goal-val').textContent = '—';
+  }
+
+  // Productivity score
+  const score = calcProductivityScore(domains, productivity);
+  if (score !== null) {
+    document.getElementById('prod-pct').textContent = score + '%';
+    document.getElementById('score-fill').style.width = score + '%';
+  } else {
+    document.getElementById('prod-pct').textContent = '—';
+    document.getElementById('score-fill').style.width = '0%';
+  }
+
+  // Current tab
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const currentDomain = tab ? getDomain(tab.url || '') : null;
 
   if (currentDomain) {
+    document.getElementById('current-favicon').src = faviconUrl(currentDomain);
     document.getElementById('current-domain').textContent = currentDomain;
     const domainTime = day[currentDomain] || 0;
     document.getElementById('current-time').textContent = formatSeconds(domainTime) + ' today';
+
+    const prodLabel = productivity[currentDomain] || 'neutral';
+    const dot = document.getElementById('prod-dot');
+    dot.className = 'prod-dot ' + prodLabel;
+    dot.title = prodLabel.charAt(0).toUpperCase() + prodLabel.slice(1);
   } else {
     document.getElementById('current-domain').textContent = '—';
     document.getElementById('current-time').textContent = '';
+    document.getElementById('current-favicon').src = '';
   }
 
-  // Build top sites list (domain keys only, exclude _browser_total and url| keys)
-  const domains = Object.entries(day)
-    .filter(([k]) => !k.startsWith('url|') && k !== '_browser_total')
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 7);
-
+  // Top sites
   const container = document.getElementById('top-sites');
-  if (domains.length === 0) {
+  const top = domains.slice(0, 7);
+
+  if (top.length === 0) {
     container.innerHTML = '<div class="empty-state">No data yet. Start browsing!</div>';
   } else {
-    const maxVal = domains[0][1];
-    container.innerHTML = domains.map(([domain, seconds]) => {
+    const maxVal = top[0].seconds;
+    container.innerHTML = top.map(({ domain, seconds }) => {
       const pct = maxVal > 0 ? Math.round((seconds / maxVal) * 100) : 0;
+      const prod = productivity[domain] || 'neutral';
+      const tagHtml = prod !== 'neutral'
+        ? `<span class="prod-tag ${prod}">${prod}</span>` : '';
       return `
         <div class="site-row">
           <div class="site-row-header">
+            <img class="site-row-favicon" src="${faviconUrl(domain)}" alt="" />
             <span class="site-row-name">${escapeHtml(domain)}</span>
+            ${tagHtml}
             <span class="site-row-time">${formatSeconds(seconds)}</span>
           </div>
-          <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+          <div class="bar-bg">
+            <div class="bar-fill ${prod}" style="width:${pct}%"></div>
+          </div>
         </div>`;
     }).join('');
   }
+
+  // Focus session state
+  chrome.runtime.sendMessage({ type: 'GET_FOCUS' }, (res) => {
+    if (res && res.focusSession && res.focusSession.endTime > Date.now()) {
+      startFocusCountdown(res.focusSession.endTime);
+    }
+  });
 }
 
-function escapeHtml(str) {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
+// ─── Focus controls ───────────────────────────────────────────────────────────
 
-// Navigation
+document.getElementById('btn-start-focus').addEventListener('click', () => {
+  const mins = parseInt(document.getElementById('focus-duration').value, 10);
+  chrome.runtime.sendMessage({ type: 'START_FOCUS', durationMinutes: mins }, () => {
+    startFocusCountdown(Date.now() + mins * 60000);
+  });
+});
+
+document.getElementById('btn-stop-focus').addEventListener('click', () => {
+  clearInterval(focusInterval);
+  chrome.runtime.sendMessage({ type: 'STOP_FOCUS' });
+  document.getElementById('focus-idle').style.display = 'flex';
+  document.getElementById('focus-active').style.display = 'none';
+});
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+
 document.getElementById('btn-dashboard').addEventListener('click', () => {
   chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
 });
@@ -88,5 +205,7 @@ document.getElementById('view-all').addEventListener('click', (e) => {
   e.preventDefault();
   chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
 });
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
 
 loadPopup();

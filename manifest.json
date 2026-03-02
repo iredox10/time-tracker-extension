@@ -1,14 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Browser Time Tracker",
-  "version": "1.0.0",
-  "description": "Track every minute you spend on browser pages and the browser itself.",
+  "version": "2.0.0",
+  "description": "Track, analyze, and control every minute you spend in the browser.",
   "permissions": [
     "tabs",
     "storage",
     "alarms",
     "notifications",
-    "idle"
+    "idle",
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback"
   ],
   "host_permissions": ["<all_urls>"],
   "background": {
@@ -31,6 +33,35 @@
     "page": "options.html",
     "open_in_tab": true
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+T",
+        "mac": "Alt+T"
+      },
+      "description": "Open Time Tracker popup"
+    },
+    "open_dashboard": {
+      "suggested_key": {
+        "default": "Alt+Shift+T",
+        "mac": "Alt+Shift+T"
+      },
+      "description": "Open Time Tracker dashboard"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["block.html"],
+      "matches": ["<all_urls>"]
+    }
+  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"
   }

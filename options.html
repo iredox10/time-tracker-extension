@@ -7,296 +7,262 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #0c0c12;
-      color: #e2e2f0;
-      font-size: 13px;
-      padding: 0;
+    :root {
+      --bg: #0c0c12; --bg2: #111118; --bg3: #16161f;
+      --border: #1e1e2e; --accent: #a78bfa; --accent2: #7c5cbf;
+      --text: #e2e2f0; --text2: #9090b8; --text3: #555577;
+      --green: #4ade80; --red: #f87171; --yellow: #facc15;
     }
 
-    .page {
-      max-width: 680px;
-      margin: 0 auto;
-      padding: 40px 24px;
-    }
+    html, body { min-height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 13px; }
 
-    .page-header {
-      margin-bottom: 32px;
-    }
+    .layout { display: flex; min-height: 100vh; }
 
-    .page-header h1 {
-      font-size: 22px;
-      font-weight: 800;
-      color: #a78bfa;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+    /* Sidebar nav */
+    .sidebar { width: 190px; background: var(--bg2); border-right: 1px solid var(--border); padding: 20px 0; flex-shrink: 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    .sidebar h2 { font-size: 14px; font-weight: 700; color: var(--accent); padding: 0 18px 16px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+    .side-link { display: block; padding: 8px 18px; color: var(--text2); text-decoration: none; font-size: 12px; border-left: 3px solid transparent; transition: all 0.15s; }
+    .side-link:hover { color: var(--text); background: var(--bg3); }
+    .side-link.active { color: var(--accent); border-left-color: var(--accent); background: rgba(167,139,250,0.07); }
 
-    .page-header p {
-      color: #6666aa;
-      margin-top: 6px;
-      font-size: 13px;
-    }
+    /* Content */
+    .content { flex: 1; max-width: 760px; padding: 36px 32px; }
 
-    .section {
-      background: #16161f;
-      border: 1px solid #1e1e2e;
-      border-radius: 12px;
-      padding: 22px 24px;
-      margin-bottom: 20px;
-    }
+    .page-title { font-size: 20px; font-weight: 800; color: var(--accent); margin-bottom: 28px; }
 
-    .section-title {
-      font-size: 13px;
-      font-weight: 700;
-      color: #9090b8;
-      text-transform: uppercase;
-      letter-spacing: 0.7px;
-      margin-bottom: 18px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid #1e1e2e;
-    }
+    /* Sections */
+    .section { background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; margin-bottom: 20px; }
+    .section-title { font-size: 11px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.7px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    .section-title span { font-size: 14px; }
 
-    .form-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 0;
-      border-bottom: 1px solid #111118;
-    }
+    /* Form rows */
+    .form-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #111118; gap: 16px; }
+    .form-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .form-row-label { flex: 1; }
+    .form-row-label strong { display: block; font-size: 13px; color: var(--text); font-weight: 500; }
+    .form-row-label span { font-size: 11px; color: var(--text3); margin-top: 2px; display: block; }
 
-    .form-row:last-child { border-bottom: none; }
-
-    .form-row-label {
-      flex: 1;
-    }
-
-    .form-row-label strong {
-      display: block;
-      font-size: 13px;
-      color: #e2e2f0;
-      font-weight: 500;
-    }
-
-    .form-row-label span {
-      font-size: 11px;
-      color: #555577;
-      margin-top: 2px;
-      display: block;
-    }
-
-    /* Toggle switch */
-    .toggle {
-      position: relative;
-      width: 38px;
-      height: 21px;
-      flex-shrink: 0;
-    }
-
+    /* Toggle */
+    .toggle { position: relative; width: 38px; height: 21px; flex-shrink: 0; }
     .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider { position: absolute; inset: 0; background: #2a2a3e; border-radius: 21px; cursor: pointer; transition: background 0.2s; }
+    .toggle-slider::before { content:''; position: absolute; width: 15px; height: 15px; left: 3px; top: 3px; background: #666688; border-radius: 50%; transition: transform 0.2s, background 0.2s; }
+    .toggle input:checked + .toggle-slider { background: rgba(124,92,191,0.4); }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(17px); background: var(--accent); }
 
-    .toggle-slider {
-      position: absolute;
-      inset: 0;
-      background: #2a2a3e;
-      border-radius: 21px;
-      cursor: pointer;
-      transition: background 0.2s;
+    /* Inputs */
+    input[type="text"], input[type="number"], select {
+      background: var(--bg2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: 6px 10px; font-size: 12px; outline: none;
+      transition: border-color 0.15s;
     }
+    input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--accent2); }
+    input[type="number"] { width: 80px; }
 
-    .toggle-slider::before {
-      content: '';
-      position: absolute;
-      width: 15px;
-      height: 15px;
-      left: 3px;
-      top: 3px;
-      background: #666688;
-      border-radius: 50%;
-      transition: transform 0.2s, background 0.2s;
-    }
+    /* Tables */
+    .settings-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 12px; }
+    .settings-table th { text-align: left; padding: 7px 8px; color: var(--text3); font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; border-bottom: 1px solid var(--border); }
+    .settings-table td { padding: 8px 6px; border-bottom: 1px solid #111118; vertical-align: middle; }
+    .settings-table tr:last-child td { border-bottom: none; }
+    .settings-table input[type="text"] { width: 160px; }
+    .settings-table input[type="number"] { width: 72px; }
+    .settings-table select { width: 120px; }
 
-    .toggle input:checked + .toggle-slider { background: rgba(124, 92, 191, 0.4); }
-    .toggle input:checked + .toggle-slider::before {
-      transform: translateX(17px);
-      background: #a78bfa;
-    }
+    /* Buttons */
+    .btn-add { background: var(--bg2); border: 1px dashed var(--border); color: var(--text3); border-radius: 7px; padding: 7px 14px; cursor: pointer; font-size: 12px; width: 100%; text-align: left; transition: all 0.15s; }
+    .btn-add:hover { background: #1a1a26; color: var(--accent); border-color: var(--accent2); }
+    .btn-remove { background: none; border: none; color: var(--red); cursor: pointer; font-size: 13px; padding: 3px 6px; border-radius: 4px; transition: background 0.15s; }
+    .btn-remove:hover { background: rgba(248,113,113,0.1); }
 
-    /* Limits table */
-    .limits-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-      margin-bottom: 14px;
-    }
+    .save-bar { display: flex; align-items: center; gap: 12px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+    .btn-save { background: var(--accent2); border: none; color: #fff; padding: 10px 28px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; transition: background 0.15s; }
+    .btn-save:hover { background: var(--accent); }
+    .save-status { font-size: 12px; color: var(--green); display: none; }
 
-    .limits-table th {
-      text-align: left;
-      padding: 7px 8px;
-      color: #555577;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      border-bottom: 1px solid #1e1e2e;
-    }
+    /* Productivity color dots */
+    .prod-select { padding: 5px 8px; }
+    option.productive { color: var(--green); }
+    option.neutral { color: var(--accent); }
+    option.distracting { color: var(--red); }
 
-    .limits-table td {
-      padding: 9px 8px;
-      border-bottom: 1px solid #111118;
-      vertical-align: middle;
-    }
+    /* Scheduled blocks days checkboxes */
+    .days-check { display: flex; gap: 4px; }
+    .day-btn { width: 26px; height: 26px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg2); color: var(--text3); font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; user-select: none; }
+    .day-btn.active { background: var(--accent2); border-color: var(--accent2); color: #fff; }
 
-    .limits-table tr:last-child td { border-bottom: none; }
+    /* Ignored sites tags */
+    .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .tag { background: var(--bg2); border: 1px solid var(--border); color: var(--text2); border-radius: 6px; padding: 4px 10px; font-size: 11px; display: flex; align-items: center; gap: 6px; }
+    .tag button { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 12px; padding: 0; line-height: 1; }
+    .tag button:hover { color: var(--red); }
+    .add-tag-row { display: flex; gap: 6px; }
+    .add-tag-row input { flex: 1; }
 
-    .limits-table input[type="text"] {
-      background: #111118;
-      border: 1px solid #2e2e42;
-      color: #e2e2f0;
-      border-radius: 5px;
-      padding: 5px 8px;
-      font-size: 12px;
-      width: 140px;
-    }
+    .danger-zone { border-color: rgba(248,113,113,0.2); }
+    .btn-danger { background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.25); color: var(--red); padding: 8px 18px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+    .btn-danger:hover { background: rgba(248,113,113,0.16); }
 
-    .limits-table input[type="number"] {
-      background: #111118;
-      border: 1px solid #2e2e42;
-      color: #e2e2f0;
-      border-radius: 5px;
-      padding: 5px 8px;
-      font-size: 12px;
-      width: 80px;
-    }
-
-    .btn-remove {
-      background: none;
-      border: none;
-      color: #f87171;
-      cursor: pointer;
-      font-size: 14px;
-      padding: 3px 6px;
-      border-radius: 4px;
-      transition: background 0.15s;
-    }
-
-    .btn-remove:hover { background: rgba(248, 113, 113, 0.1); }
-
-    .btn-add {
-      background: #1c1c28;
-      border: 1px dashed #2e2e42;
-      color: #7777aa;
-      border-radius: 7px;
-      padding: 8px 14px;
-      cursor: pointer;
-      font-size: 12px;
-      width: 100%;
-      text-align: left;
-      transition: all 0.15s;
-    }
-
-    .btn-add:hover {
-      background: #222235;
-      color: #a78bfa;
-      border-color: #7c5cbf;
-    }
-
-    .save-bar {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-top: 24px;
-    }
-
-    .btn-save {
-      background: #7c5cbf;
-      border: none;
-      color: #fff;
-      padding: 10px 28px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-
-    .btn-save:hover { background: #a78bfa; }
-
-    .save-status {
-      font-size: 12px;
-      color: #4ade80;
-      display: none;
-    }
-
-    .danger-zone {
-      border-color: rgba(248, 113, 113, 0.2);
-    }
-
-    .btn-danger {
-      background: rgba(248, 113, 113, 0.1);
-      border: 1px solid rgba(248, 113, 113, 0.3);
-      color: #f87171;
-      padding: 8px 18px;
-      border-radius: 7px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-
-    .btn-danger:hover {
-      background: rgba(248, 113, 113, 0.2);
-    }
+    .kbd { background: var(--bg2); border: 1px solid var(--border); color: var(--text2); border-radius: 4px; padding: 2px 7px; font-size: 11px; font-family: monospace; }
   </style>
 </head>
 <body>
-  <div class="page">
-    <div class="page-header">
-      <h1>&#9881; Settings</h1>
-      <p>Configure tracking behavior, daily limits, and notifications.</p>
-    </div>
+<div class="layout">
+  <nav class="sidebar">
+    <h2>&#9881; Settings</h2>
+    <a class="side-link active" href="#notifications">Notifications</a>
+    <a class="side-link" href="#productivity">Productivity</a>
+    <a class="side-link" href="#limits">Daily Limits</a>
+    <a class="side-link" href="#blocking">Site Blocking</a>
+    <a class="side-link" href="#schedule">Scheduled Blocks</a>
+    <a class="side-link" href="#goal">Goal & Streak</a>
+    <a class="side-link" href="#ignored">Ignored Sites</a>
+    <a class="side-link" href="#sync">Cloud Sync</a>
+    <a class="side-link" href="#shortcuts">Shortcuts</a>
+    <a class="side-link" href="#danger">Danger Zone</a>
+  </nav>
+
+  <div class="content">
+    <div class="page-title">Settings</div>
 
     <!-- Notifications -->
-    <div class="section">
-      <div class="section-title">Notifications</div>
+    <div class="section" id="notifications">
+      <div class="section-title"><span>&#128276;</span> Notifications</div>
       <div class="form-row">
         <div class="form-row-label">
           <strong>Limit Alerts</strong>
-          <span>Show a notification when you hit a daily time limit for a site</span>
+          <span>Show a notification when you hit a daily time limit</span>
         </div>
-        <label class="toggle">
-          <input type="checkbox" id="toggle-limit-alerts" />
-          <span class="toggle-slider"></span>
-        </label>
+        <label class="toggle"><input type="checkbox" id="toggle-limit-alerts" /><span class="toggle-slider"></span></label>
       </div>
     </div>
 
+    <!-- Productivity Classification -->
+    <div class="section" id="productivity">
+      <div class="section-title"><span>&#9889;</span> Productivity Labels</div>
+      <p style="font-size:12px;color:var(--text3);margin-bottom:14px">
+        Label domains as Productive, Neutral, or Distracting. This drives the productivity score shown in the popup and dashboard.
+      </p>
+      <table class="settings-table">
+        <thead><tr><th>Domain</th><th>Label</th><th></th></tr></thead>
+        <tbody id="prod-tbody"></tbody>
+      </table>
+      <button class="btn-add" id="btn-add-prod">+ Add domain label</button>
+    </div>
+
     <!-- Daily Limits -->
-    <div class="section">
-      <div class="section-title">Daily Time Limits</div>
-      <table class="limits-table">
-        <thead>
-          <tr>
-            <th>Domain</th>
-            <th>Daily Limit (minutes)</th>
-            <th></th>
-          </tr>
-        </thead>
+    <div class="section" id="limits">
+      <div class="section-title"><span>&#9201;</span> Daily Time Limits</div>
+      <table class="settings-table">
+        <thead><tr><th>Domain</th><th>Limit (minutes)</th><th></th></tr></thead>
         <tbody id="limits-tbody"></tbody>
       </table>
-      <button class="btn-add" id="btn-add-limit">+ Add limit for a domain</button>
+      <button class="btn-add" id="btn-add-limit">+ Add limit</button>
+    </div>
+
+    <!-- Site Blocking -->
+    <div class="section" id="blocking">
+      <div class="section-title"><span>&#128683;</span> Site Blocking</div>
+      <p style="font-size:12px;color:var(--text3);margin-bottom:14px">
+        Choose what happens when a domain hits its daily limit.
+      </p>
+      <table class="settings-table">
+        <thead><tr><th>Domain</th><th>On Limit Hit</th><th></th></tr></thead>
+        <tbody id="block-tbody"></tbody>
+      </table>
+      <button class="btn-add" id="btn-add-block">+ Add block rule</button>
+    </div>
+
+    <!-- Scheduled Blocks -->
+    <div class="section" id="schedule">
+      <div class="section-title"><span>&#128197;</span> Scheduled Blocks</div>
+      <p style="font-size:12px;color:var(--text3);margin-bottom:14px">
+        Block specific sites during time windows (e.g. no social media 9am–5pm on weekdays).
+      </p>
+      <table class="settings-table" id="schedule-table">
+        <thead><tr><th>Domain</th><th>Days</th><th>From</th><th>To</th><th></th></tr></thead>
+        <tbody id="schedule-tbody"></tbody>
+      </table>
+      <button class="btn-add" id="btn-add-schedule">+ Add schedule</button>
+    </div>
+
+    <!-- Goal & Streak -->
+    <div class="section" id="goal">
+      <div class="section-title"><span>&#127941;</span> Daily Goal & Streak</div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Daily Browser Time Goal</strong>
+          <span>Get notified when you exceed this amount. Set 0 to disable.</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input type="number" id="goal-minutes" min="0" max="1440" value="0" style="width:80px" />
+          <span style="color:var(--text3);font-size:12px">min</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ignored Sites -->
+    <div class="section" id="ignored">
+      <div class="section-title"><span>&#128535;</span> Ignored Sites</div>
+      <p style="font-size:12px;color:var(--text3);margin-bottom:12px">
+        These domains will never be tracked (e.g. localhost, internal tools).
+      </p>
+      <div class="tag-list" id="ignored-tags"></div>
+      <div class="add-tag-row">
+        <input type="text" id="ignored-input" placeholder="e.g. localhost" />
+        <button class="btn-add" id="btn-add-ignored" style="width:auto;padding:7px 14px">Add</button>
+      </div>
+    </div>
+
+    <!-- Cloud Sync -->
+    <div class="section" id="sync">
+      <div class="section-title"><span>&#9729;</span> Cloud Sync</div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Sync domain totals across devices</strong>
+          <span>Uses chrome.storage.sync (limited to ~100KB — recent days only, no page URLs)</span>
+        </div>
+        <label class="toggle"><input type="checkbox" id="toggle-sync" /><span class="toggle-slider"></span></label>
+      </div>
+    </div>
+
+    <!-- Shortcuts -->
+    <div class="section" id="shortcuts">
+      <div class="section-title"><span>&#9875;</span> Keyboard Shortcuts</div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Open Popup</strong>
+          <span>Toggle the extension popup</span>
+        </div>
+        <span class="kbd">Alt + T</span>
+      </div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Open Dashboard</strong>
+          <span>Open the full analytics dashboard in a new tab</span>
+        </div>
+        <span class="kbd">Alt + Shift + T</span>
+      </div>
+      <p style="font-size:11px;color:var(--text3);margin-top:12px">
+        To customize shortcuts, visit <a href="chrome://extensions/shortcuts" style="color:var(--accent)">chrome://extensions/shortcuts</a>
+      </p>
     </div>
 
     <!-- Danger Zone -->
-    <div class="section danger-zone">
-      <div class="section-title">Danger Zone</div>
+    <div class="section danger-zone" id="danger">
+      <div class="section-title"><span>&#9888;</span> Danger Zone</div>
       <div class="form-row">
         <div class="form-row-label">
           <strong>Clear All Tracking Data</strong>
-          <span>Permanently delete all recorded browsing time. This cannot be undone.</span>
+          <span>Permanently deletes all browsing time records. Settings are kept.</span>
         </div>
         <button class="btn-danger" id="btn-clear-data">Clear All Data</button>
+      </div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Reset All Settings</strong>
+          <span>Restore all settings to their defaults.</span>
+        </div>
+        <button class="btn-danger" id="btn-reset-settings">Reset Settings</button>
       </div>
     </div>
 
@@ -305,7 +271,7 @@
       <span class="save-status" id="save-status">Saved!</span>
     </div>
   </div>
-
-  <script src="options.js"></script>
+</div>
+<script src="options.js"></script>
 </body>
 </html>
