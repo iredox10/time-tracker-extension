@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Time Tracker — Settings</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0c0c12;
+      color: #e2e2f0;
+      font-size: 13px;
+      padding: 0;
+    }
+
+    .page {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 40px 24px;
+    }
+
+    .page-header {
+      margin-bottom: 32px;
+    }
+
+    .page-header h1 {
+      font-size: 22px;
+      font-weight: 800;
+      color: #a78bfa;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .page-header p {
+      color: #6666aa;
+      margin-top: 6px;
+      font-size: 13px;
+    }
+
+    .section {
+      background: #16161f;
+      border: 1px solid #1e1e2e;
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #9090b8;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      margin-bottom: 18px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #1e1e2e;
+    }
+
+    .form-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #111118;
+    }
+
+    .form-row:last-child { border-bottom: none; }
+
+    .form-row-label {
+      flex: 1;
+    }
+
+    .form-row-label strong {
+      display: block;
+      font-size: 13px;
+      color: #e2e2f0;
+      font-weight: 500;
+    }
+
+    .form-row-label span {
+      font-size: 11px;
+      color: #555577;
+      margin-top: 2px;
+      display: block;
+    }
+
+    /* Toggle switch */
+    .toggle {
+      position: relative;
+      width: 38px;
+      height: 21px;
+      flex-shrink: 0;
+    }
+
+    .toggle input { opacity: 0; width: 0; height: 0; }
+
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      background: #2a2a3e;
+      border-radius: 21px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      width: 15px;
+      height: 15px;
+      left: 3px;
+      top: 3px;
+      background: #666688;
+      border-radius: 50%;
+      transition: transform 0.2s, background 0.2s;
+    }
+
+    .toggle input:checked + .toggle-slider { background: rgba(124, 92, 191, 0.4); }
+    .toggle input:checked + .toggle-slider::before {
+      transform: translateX(17px);
+      background: #a78bfa;
+    }
+
+    /* Limits table */
+    .limits-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-bottom: 14px;
+    }
+
+    .limits-table th {
+      text-align: left;
+      padding: 7px 8px;
+      color: #555577;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      border-bottom: 1px solid #1e1e2e;
+    }
+
+    .limits-table td {
+      padding: 9px 8px;
+      border-bottom: 1px solid #111118;
+      vertical-align: middle;
+    }
+
+    .limits-table tr:last-child td { border-bottom: none; }
+
+    .limits-table input[type="text"] {
+      background: #111118;
+      border: 1px solid #2e2e42;
+      color: #e2e2f0;
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-size: 12px;
+      width: 140px;
+    }
+
+    .limits-table input[type="number"] {
+      background: #111118;
+      border: 1px solid #2e2e42;
+      color: #e2e2f0;
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-size: 12px;
+      width: 80px;
+    }
+
+    .btn-remove {
+      background: none;
+      border: none;
+      color: #f87171;
+      cursor: pointer;
+      font-size: 14px;
+      padding: 3px 6px;
+      border-radius: 4px;
+      transition: background 0.15s;
+    }
+
+    .btn-remove:hover { background: rgba(248, 113, 113, 0.1); }
+
+    .btn-add {
+      background: #1c1c28;
+      border: 1px dashed #2e2e42;
+      color: #7777aa;
+      border-radius: 7px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-size: 12px;
+      width: 100%;
+      text-align: left;
+      transition: all 0.15s;
+    }
+
+    .btn-add:hover {
+      background: #222235;
+      color: #a78bfa;
+      border-color: #7c5cbf;
+    }
+
+    .save-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    .btn-save {
+      background: #7c5cbf;
+      border: none;
+      color: #fff;
+      padding: 10px 28px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-save:hover { background: #a78bfa; }
+
+    .save-status {
+      font-size: 12px;
+      color: #4ade80;
+      display: none;
+    }
+
+    .danger-zone {
+      border-color: rgba(248, 113, 113, 0.2);
+    }
+
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.1);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      color: #f87171;
+      padding: 8px 18px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-danger:hover {
+      background: rgba(248, 113, 113, 0.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="page-header">
+      <h1>&#9881; Settings</h1>
+      <p>Configure tracking behavior, daily limits, and notifications.</p>
+    </div>
+
+    <!-- Notifications -->
+    <div class="section">
+      <div class="section-title">Notifications</div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Limit Alerts</strong>
+          <span>Show a notification when you hit a daily time limit for a site</span>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="toggle-limit-alerts" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Daily Limits -->
+    <div class="section">
+      <div class="section-title">Daily Time Limits</div>
+      <table class="limits-table">
+        <thead>
+          <tr>
+            <th>Domain</th>
+            <th>Daily Limit (minutes)</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="limits-tbody"></tbody>
+      </table>
+      <button class="btn-add" id="btn-add-limit">+ Add limit for a domain</button>
+    </div>
+
+    <!-- Danger Zone -->
+    <div class="section danger-zone">
+      <div class="section-title">Danger Zone</div>
+      <div class="form-row">
+        <div class="form-row-label">
+          <strong>Clear All Tracking Data</strong>
+          <span>Permanently delete all recorded browsing time. This cannot be undone.</span>
+        </div>
+        <button class="btn-danger" id="btn-clear-data">Clear All Data</button>
+      </div>
+    </div>
+
+    <div class="save-bar">
+      <button class="btn-save" id="btn-save">Save Settings</button>
+      <span class="save-status" id="save-status">Saved!</span>
+    </div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

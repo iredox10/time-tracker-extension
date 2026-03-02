@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Browser Time Tracker</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="header">
+    <div class="logo">
+      <span class="logo-icon">&#9200;</span>
+      <span class="logo-text">Time Tracker</span>
+    </div>
+    <div class="header-actions">
+      <button id="btn-dashboard" title="Open Full Dashboard">&#9998;</button>
+      <button id="btn-options" title="Settings">&#9881;</button>
+    </div>
+  </div>
+
+  <div class="today-total">
+    <div class="label">Browser time today</div>
+    <div class="time" id="browser-total">0m</div>
+  </div>
+
+  <div class="current-site" id="current-site-block">
+    <div class="label">Current site</div>
+    <div class="site-name" id="current-domain">—</div>
+    <div class="site-time" id="current-time">0m today</div>
+  </div>
+
+  <div class="section-title">Top sites today</div>
+  <div class="top-sites" id="top-sites">
+    <div class="empty-state">No data yet. Start browsing!</div>
+  </div>
+
+  <div class="footer">
+    <a href="#" id="view-all">View full report &rarr;</a>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

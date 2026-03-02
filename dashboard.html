@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Time Tracker — Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <span class="logo-icon">&#9200;</span>
+      <span>Time Tracker</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="#" class="nav-item active" data-view="overview">Overview</a>
+      <a href="#" class="nav-item" data-view="sites">Sites</a>
+      <a href="#" class="nav-item" data-view="pages">Pages</a>
+      <a href="#" class="nav-item" data-view="summary">Daily Summary</a>
+      <a href="#" class="nav-item" data-view="export">Export Data</a>
+    </nav>
+    <div class="sidebar-footer">
+      <a href="#" id="btn-options">Settings</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- Date picker bar -->
+    <div class="topbar">
+      <div class="topbar-left">
+        <button id="prev-day" class="day-nav">&larr;</button>
+        <span id="current-date-label" class="date-label">Today</span>
+        <button id="next-day" class="day-nav">&rarr;</button>
+      </div>
+      <div class="topbar-right">
+        <input type="date" id="date-picker" />
+      </div>
+    </div>
+
+    <!-- Overview View -->
+    <section class="view active" id="view-overview">
+      <div class="cards">
+        <div class="card">
+          <div class="card-label">Browser Total</div>
+          <div class="card-value" id="ov-browser-total">0m</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Sites Visited</div>
+          <div class="card-value" id="ov-sites-count">0</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Pages Visited</div>
+          <div class="card-value" id="ov-pages-count">0</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Top Site</div>
+          <div class="card-value small" id="ov-top-site">—</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Top Domains</div>
+        <div id="ov-top-domains"></div>
+      </div>
+    </section>
+
+    <!-- Sites View -->
+    <section class="view" id="view-sites">
+      <div class="panel">
+        <div class="panel-title">All Domains</div>
+        <table class="data-table" id="sites-table">
+          <thead>
+            <tr>
+              <th>Domain</th>
+              <th>Time</th>
+              <th>% of total</th>
+              <th>Limit</th>
+            </tr>
+          </thead>
+          <tbody id="sites-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Pages View -->
+    <section class="view" id="view-pages">
+      <div class="panel">
+        <div class="panel-title">All Pages</div>
+        <div class="search-bar">
+          <input type="text" id="page-search" placeholder="Filter by URL..." />
+        </div>
+        <table class="data-table" id="pages-table">
+          <thead>
+            <tr>
+              <th>URL</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="pages-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Daily Summary View -->
+    <section class="view" id="view-summary">
+      <div class="panel summary-panel">
+        <div class="summary-date" id="summary-date"></div>
+        <div class="summary-total" id="summary-total"></div>
+        <div class="summary-subtitle">Top 5 Sites</div>
+        <ol class="summary-list" id="summary-list"></ol>
+        <div class="summary-subtitle" id="summary-new-label"></div>
+        <ul class="summary-new" id="summary-new-list"></ul>
+      </div>
+    </section>
+
+    <!-- Export View -->
+    <section class="view" id="view-export">
+      <div class="panel">
+        <div class="panel-title">Export Data</div>
+        <div class="export-options">
+          <div class="form-group">
+            <label>Date range</label>
+            <div class="range-inputs">
+              <input type="date" id="export-from" />
+              <span>to</span>
+              <input type="date" id="export-to" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Include</label>
+            <div class="checkboxes">
+              <label><input type="checkbox" id="exp-domains" checked /> Domains</label>
+              <label><input type="checkbox" id="exp-pages" checked /> Individual pages</label>
+              <label><input type="checkbox" id="exp-totals" checked /> Browser totals</label>
+            </div>
+          </div>
+          <div class="export-buttons">
+            <button id="export-csv" class="btn-primary">Download CSV</button>
+            <button id="export-json" class="btn-secondary">Download JSON</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>
